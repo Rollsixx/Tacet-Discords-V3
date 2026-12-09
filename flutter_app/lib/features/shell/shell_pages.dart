@@ -30,7 +30,7 @@ class _HomeShellPageState extends State<HomeShellPage> {
           const TacetEyebrow('Wuthering Waves · Community build rankings'),
           const SizedBox(height: 12),
           Semantics(header: true, child: Text.rich(
-            TextSpan(text: 'See where your\n', children: [
+            const TextSpan(text: 'See where your\n', children: [
               TextSpan(text: 'build stands.', style: TextStyle(color: TacetTokens.accentBright)),
             ]),
             style: Theme.of(context).textTheme.displaySmall?.copyWith(fontSize: wide ? 56 : 38),
