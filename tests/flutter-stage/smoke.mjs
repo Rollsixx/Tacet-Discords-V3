@@ -66,6 +66,12 @@ try{
     fixtureId=result.id;
     await moderate(fixtureId,'approved','CI test moderator','Explicit unranked synthetic API fixture',true,fixtureDb,true);
   } finally { fixtureDb.close(); }
+  const approvedStatus=await api('/api/public/submission-status/'+fixtureId);
+  assert.equal(approvedStatus.status,200,'Approved unranked submission status must be available');
+  assert.deepEqual(await approvedStatus.json(),{status:'approved',rankReady:false});
+  const unknownStatus=await api('/api/public/submission-status/00000000-0000-4000-8000-000000000000');
+  assert.equal(unknownStatus.status,404);
+  console.log('PASS: submission status HTTP contract for approved unranked and unknown IDs');
   const live=spawn('flutter',['test','--reporter','expanded','test/live_api_contract_test.dart'],{
     cwd:'flutter_app',stdio:'inherit',env:{...process.env,
       TACET_LIVE_TEST_ORIGIN:stage.origin,TACET_LIVE_TEST_TOKEN:stage.token,TACET_LIVE_TEST_BUILD:fixtureId},
