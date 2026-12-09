@@ -78,6 +78,13 @@ jobs:
           path: flutter-stage-diagnostics/
           if-no-files-found: ignore
           retention-days: 7
+      - name: Upload responsive shell screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: flutter-stage-shell-screenshots
+          path: flutter-stage-screenshots/
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload Web build (not deployed)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

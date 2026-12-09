@@ -52,9 +52,10 @@ try{
   }finally{db.close();}
   console.log('PASS: real isolated APIs, public reads, authentication, invalid scanner/submission rejection, cross-origin protection, authorized isolated database mutation');
   browser=await chromium.launch({headless:true});
-  for(const {viewport,locale} of [
-    {viewport:{width:1440,height:900},locale:'en-US'},
-    {viewport:{width:390,height:844},locale:'en-PH'},
+  for(const {viewport,locale,path} of [
+    {viewport:{width:1440,height:900},locale:'en-US',path:'/'},
+    {viewport:{width:390,height:844},locale:'en-PH',path:'/profiles?search=Test%20Rover'},
+    {viewport:{width:768,height:1024},locale:'en-US',path:'/hall-of-fame'},
   ]){
     // Chromium must expose valid BCP 47 language tags to Flutter's web engine.
     // Explicit per-context locales avoid inheriting non-browser POSIX locales.
@@ -90,11 +91,17 @@ try{
       const responsePromise=page.waitForResponse(r=>r.url()===stage.origin+'/api/health',{timeout:90000});
       // Await navigation and the actual Flutter request together, so a rejected
       // response waiter cannot become an unhandled promise on navigation errors.
-      const [,response]=await Promise.race([Promise.all([page.goto(stage.origin,{waitUntil:'domcontentloaded'}),responsePromise]),startupError]);
+      const [,response]=await Promise.race([Promise.all([page.goto(stage.origin+path,{waitUntil:'domcontentloaded'}),responsePromise]),startupError]);
       assert.equal(response.status(),200);
       assert.equal(response.headers()['x-tacet-environment'],'isolated-local');
       assert.equal((await response.json()).database,'ready');
-      console.log('PASS: compiled Flutter Web health request at '+viewport.width+'px / '+locale+' (local resources only)');
+      assert.equal(new URL(page.url()).pathname,new URL(path,stage.origin).pathname);
+      assert.equal(new URL(page.url()).search,new URL(path,stage.origin).search);
+      await page.locator('flt-glass-pane').waitFor({state:'attached',timeout:15000});
+      // Capture the actual compiled shell for visual review, not a design mock.
+      await mkdir('flutter-stage-screenshots',{recursive:true});
+      await page.screenshot({path:'flutter-stage-screenshots/shell-'+viewport.width+'.png',timeout:15000});
+      console.log('PASS: compiled Flutter Web health request at '+viewport.width+'px / '+locale+' / '+path+' (local resources only)');
     }catch(error){
       await mkdir('flutter-stage-diagnostics',{recursive:true});
       await writeFile('flutter-stage-diagnostics/browser-'+viewport.width+'.log',diagnostics.join('\n')+'\n'+String(error));

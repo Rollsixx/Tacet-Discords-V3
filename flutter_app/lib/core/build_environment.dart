@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 /// the staging gateway port. Public and production origins fail closed.
 abstract final class BuildEnvironment {
   static const name = 'Development';
-  static const milestone = 'Phase 02 — Isolated backend';
+  static const milestone = 'Phase 03 — Application shell';
   static const gatewayPort = 3210;
   static const nativeOrigin = String.fromEnvironment('TACET_STAGE_ORIGIN');
 
