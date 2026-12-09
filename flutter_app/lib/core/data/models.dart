@@ -108,11 +108,12 @@ class EchoSlot {
 }
 
 class BuildSummary {
-  const BuildSummary(this.id,this.uid,this.ign,this.character,this.status,this.createdAt,this.identityVerified,this.score,this.rank,this.slots,this.avatarCharacter,this.rankMovement,{this.details=const BuildDetails(),this.rankDays,this.bestRank,this.bestTop1Days,this.rankSince,this.rankTrackingSince});
-  factory BuildSummary.fromJson(Json j) => BuildSummary(str(j,'id'),str(j,'uid'),str(j,'ign'),str(j,'character'),str(j,'status'),str(j,'createdAt'),boolean(j,'identityVerified'),j['score']==null?null:number(j,'score'),optionalInt(j,'rank'),rows(jsonObject(j['data']),'slots',EchoSlot.fromJson),optionalString(j,'avatarCharacter'),optionalInt(j,'rankMovement'),details:BuildDetails.fromJson(jsonObject(j['data'])),rankDays:optionalInt(j,'rankDays'),bestRank:optionalInt(j,'bestRank'),bestTop1Days:optionalInt(j,'bestTop1Days'),rankSince:optionalString(j,'rankSince'),rankTrackingSince:optionalString(j,'rankTrackingSince'));
+  const BuildSummary(this.id,this.uid,this.ign,this.character,this.status,this.createdAt,this.identityVerified,this.score,this.rank,this.slots,this.avatarCharacter,this.rankMovement,{this.details=const BuildDetails(),this.rankDays,this.bestRank,this.bestTop1Days,this.rankSince,this.rankTrackingSince,this.rankMovementSince,this.rankNewSince,this.rankHasHistory});
+  factory BuildSummary.fromJson(Json j) => BuildSummary(str(j,'id'),str(j,'uid'),str(j,'ign'),str(j,'character'),str(j,'status'),str(j,'createdAt'),boolean(j,'identityVerified'),j['score']==null?null:number(j,'score'),optionalInt(j,'rank'),rows(jsonObject(j['data']),'slots',EchoSlot.fromJson),optionalString(j,'avatarCharacter'),optionalInt(j,'rankMovement'),details:BuildDetails.fromJson(jsonObject(j['data'])),rankDays:optionalInt(j,'rankDays'),bestRank:optionalInt(j,'bestRank'),bestTop1Days:optionalInt(j,'bestTop1Days'),rankSince:optionalString(j,'rankSince'),rankTrackingSince:optionalString(j,'rankTrackingSince'),rankMovementSince:optionalString(j,'rankMovementSince'),rankNewSince:optionalString(j,'rankNewSince'),rankHasHistory:j['rankHasHistory']==null?null:boolean(j,'rankHasHistory'));
   final BuildDetails details;
   final int? rankDays,bestRank,bestTop1Days;
-  final String? rankSince,rankTrackingSince;
+  final String? rankSince,rankTrackingSince,rankMovementSince,rankNewSince;
+  final bool? rankHasHistory;
   final String id,uid,ign,character,status,createdAt;
   final bool identityVerified;
   final double? score;

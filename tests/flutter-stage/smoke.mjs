@@ -71,8 +71,8 @@ try{
     await moderate(fixtureId,'approved','CI test moderator','Explicit unranked synthetic API fixture',true,fixtureDb,true);
     // Mirror the existing Home regression fixture: synthetic scores exercise
     // the real ranking read path, not the damage engine or OCR accuracy.
-    for(let i=0;i<6;i++){
-      const input=fixture('88776655'+i);
+    for(let i=0;i<21;i++){
+      const input=fixture(String(887766550+i));
       input.character='Hiyuki';input.ign='Home Player '+i;
       const saved=await submit(validateSubmission(input),fixtureDb);
       await moderate(saved.id,'approved','QA','Explicit unranked synthetic Home fixture',true,fixtureDb,true);
@@ -106,6 +106,32 @@ try{
   assert.equal(image.status,200);assert.equal(image.headers.get('content-type'),'image/png');
   assert.equal(Buffer.from(await image.arrayBuffer()).subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   console.log('PASS: actual profile payload, calculation details, patch filtering and approved crop');
+  const board=await api('/api/public/leaderboards?character=Hiyuki&page=1');
+  assert.equal(board.status,200);
+  const boardData=await board.json();
+  assert.equal(boardData.totalBuilds,21);
+  assert.equal(boardData.hasMore,true);
+  assert.ok(boardData.medalEligibility.includes('Hiyuki'));
+  assert.equal(typeof boardData.rotationReady,'boolean');
+  assert.deepEqual(boardData.builds.map(b=>b.rank),Array.from({length:20},(_,i)=>i+1));
+  assert.equal(boardData.builds[0].score,1000);
+  assert.equal(boardData.builds[0].id,rankedId);
+  const second=await api('/api/public/leaderboards?character=Hiyuki&page=2');
+  assert.equal(second.status,200);
+  const secondData=await second.json();
+  assert.equal(secondData.page,2);
+  assert.equal(secondData.hasMore,false);
+  assert.equal(secondData.totalBuilds,21);
+  assert.deepEqual(secondData.builds.map(b=>b.rank),[21]);
+  for(const search of ['887766570','Home Player 20']){
+    const filtered=await api('/api/public/leaderboards?character=Hiyuki&search='+encodeURIComponent(search));
+    assert.equal(filtered.status,200);
+    const data=await filtered.json();
+    assert.equal(data.totalBuilds,1);
+    assert.equal(data.builds[0].rank,21);
+    assert.equal(data.builds[0].uid,'887766570');
+  }
+  console.log('PASS: authoritative leaderboard ordering, global rank after search, medal eligibility and 20-row pagination');
   const live=spawn('flutter',['test','--reporter','expanded','test/live_api_contract_test.dart'],{
     cwd:'flutter_app',stdio:'inherit',env:{...process.env,
       TACET_LIVE_TEST_ORIGIN:stage.origin,TACET_LIVE_TEST_TOKEN:stage.token,TACET_LIVE_TEST_BUILD:fixtureId,TACET_LIVE_RANKED_BUILD:rankedId},
@@ -134,6 +160,9 @@ try{
     {viewport:{width:390,height:844},locale:'en-PH',path:'/'},
     {viewport:{width:1440,height:900},locale:'en-US',path:'/profiles?uid=887766550&build='+rankedId},
     {viewport:{width:390,height:844},locale:'en-PH',path:'/profiles?build='+fixtureId},
+    {viewport:{width:1440,height:900},locale:'en-US',path:'/leaderboards?character=Hiyuki'},
+    {viewport:{width:390,height:844},locale:'en-PH',path:'/leaderboards?character=Hiyuki&page=2'},
+    {viewport:{width:390,height:844},locale:'en-PH',path:'/leaderboards?character=Hiyuki&search=Home%20Player%2020'},
   ]){
     // Chromium must expose valid BCP 47 language tags to Flutter's web engine.
     // Explicit per-context locales avoid inheriting non-browser POSIX locales.
@@ -200,6 +229,20 @@ try{
         featureChecks.push(page.waitForResponse(r=>new URL(r.url()).origin===stage.origin&&new URL(r.url()).pathname==='/api/public/players'&&new URL(r.url()).searchParams.has('uid'),{timeout:90000}).then(r=>assert.equal(r.status(),200)));
         featureChecks.push(page.waitForResponse(r=>new URL(r.url()).origin===stage.origin&&new URL(r.url()).pathname.endsWith('-1-portrait'),{timeout:90000}).then(r=>assert.equal(r.status(),200)));
       }
+      if(path.startsWith('/leaderboards?')){
+        const query=new URL(path,stage.origin).searchParams;
+        const expectedPage=query.get('page')||'1';
+        const expectedSearch=query.get('search')||'';
+        const filtered=expectedPage==='2'||expectedSearch!=='';
+        const expectedFrame='TACET_LEADERBOARD_FRAME:Hiyuki:'+expectedPage+':'+(filtered?'1:21':'20:1')+':'+(viewport.width>=1024?'desktop':'mobile');
+        featureChecks.push(page.waitForEvent('console',{predicate:m=>m.text().startsWith('TACET_LEADERBOARD_FRAME:'),timeout:90000}).then(m=>assert.equal(m.text(),expectedFrame)));
+        featureChecks.push(page.waitForResponse(r=>{
+          const url=new URL(r.url());
+          return url.origin===stage.origin&&url.pathname==='/api/public/leaderboards'&&url.searchParams.get('character')==='Hiyuki'&&url.searchParams.get('page')===expectedPage&&url.searchParams.get('search')===expectedSearch;
+        },{timeout:90000}).then(r=>{
+          assert.equal(r.status(),200);assert.equal(r.headers()['x-tacet-environment'],'isolated-local');
+        }));
+      }
       const [,response,homeResponse]=await Promise.race([Promise.all([
         page.goto(stage.origin+path,{waitUntil:'domcontentloaded'}),responsePromise,homePromise,frameCheck,...featureChecks,
       ]),startupError]);
@@ -222,7 +265,7 @@ try{
       await page.locator('flt-glass-pane').waitFor({state:'attached',timeout:15000});
       // Capture the actual compiled shell for visual review, not a design mock.
       await mkdir('flutter-stage-screenshots',{recursive:true});
-      await page.screenshot({path:'flutter-stage-screenshots/'+(path==='/'?'home-':path.includes('build=')?'profile-detail-':'shell-')+viewport.width+'.png',timeout:15000});
+      await page.screenshot({path:'flutter-stage-screenshots/'+(path==='/'?'home-':path.includes('build=')?'profile-detail-':path.startsWith('/leaderboards?')?(path.includes('search=')?'leaderboard-search-':'leaderboard-'):'shell-')+viewport.width+'.png',timeout:15000});
       console.log('PASS: compiled Flutter Web health request at '+viewport.width+'px / '+locale+' / '+path+' (local resources only)');
     }catch(error){
       await mkdir('flutter-stage-diagnostics',{recursive:true});

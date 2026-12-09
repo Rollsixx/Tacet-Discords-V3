@@ -38,8 +38,8 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.byKey(const ValueKey('nav-/leaderboards')));
       await tester.pumpAndSettle();
-      expect(find.text('Application shell ready'), findsOneWidget);
-      expect(find.text('Browse verified builds ranked by the authoritative scoring engine.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('leaderboard-search')), findsOneWidget);
+      expect(find.text('Rankings not connected'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.tap(find.byKey(const ValueKey('nav-/')));
       await tester.pumpAndSettle();

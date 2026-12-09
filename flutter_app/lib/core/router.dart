@@ -4,6 +4,7 @@ import '../design/tacet_theme.dart';
 import '../features/shell/tacet_shell.dart';
 import '../features/shell/shell_pages.dart';
 import '../features/profiles/profiles_page.dart';
+import '../features/leaderboards/leaderboards_page.dart';
 import 'destinations.dart';
 
 GoRouter createTacetRouter({String? initialLocation}) => GoRouter(
@@ -15,7 +16,8 @@ GoRouter createTacetRouter({String? initialLocation}) => GoRouter(
       routes: [
         GoRoute(path: '/', pageBuilder: (context, state) => _page(state, const HomeShellPage())),
         GoRoute(path: '/profiles', pageBuilder: (context,state)=>_page(state,ProfilesPage(key:ValueKey(state.uri.toString()),uri:state.uri))),
-        for (final entry in routeContent.entries.where((entry)=>entry.key!='/profiles'))
+        GoRoute(path: '/leaderboards', pageBuilder: (context,state)=>_page(state,LeaderboardsPage(uri:state.uri))),
+        for (final entry in routeContent.entries.where((entry)=>entry.key!='/profiles'&&entry.key!='/leaderboards'))
           GoRoute(path: entry.key, pageBuilder: (context, state) => _page(state,
             PlannedShellPage(content: entry.value, uri: state.uri))),
       ],
