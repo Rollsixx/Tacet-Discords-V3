@@ -52,12 +52,22 @@ try{
   }finally{db.close();}
   console.log('PASS: real isolated APIs, public reads, authentication, invalid scanner/submission rejection, cross-origin protection, authorized isolated database mutation');
   browser=await chromium.launch({headless:true});
-  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
-    const page=await browser.newPage({viewport,serviceWorkers:'block'});
+  for(const {viewport,locale} of [
+    {viewport:{width:1440,height:900},locale:'en-US'},
+    {viewport:{width:390,height:844},locale:'en-PH'},
+  ]){
+    // Chromium must expose valid BCP 47 language tags to Flutter's web engine.
+    // Explicit per-context locales avoid inheriting non-browser POSIX locales.
+    const page=await browser.newPage({viewport,locale,serviceWorkers:'block'});
     const diagnostics=[];
     const record=(kind,message)=>{const line=kind+': '+message;diagnostics.push(line);console.log(line);};
     page.on('console',m=>record('console/'+m.type(),m.text()));
-    page.on('pageerror',e=>record('pageerror',e.stack||e.message));
+    let rejectStartup;
+    const startupError=new Promise((_,reject)=>{rejectStartup=reject;});
+    // Attach a rejection handler immediately; the startup race below will
+    // still fail on the original rejection and retain diagnostics.
+    startupError.catch(()=>{});
+    page.on('pageerror',e=>{record('pageerror',e.stack||e.message);rejectStartup(e);});
     page.on('requestfailed',r=>record('requestfailed',r.url()+' '+r.failure()?.errorText));
     page.on('response',r=>{if(r.status()>=400)record('HTTP '+r.status(),r.url());});
     await page.route('**/*',async route=>{
@@ -69,14 +79,22 @@ try{
       await route.abort('blockedbyclient');
     });
     try{
+      const browserLocale=await page.evaluate(()=>({
+        language:navigator.language,
+        languages:[...navigator.languages],
+        canonical:Intl.getCanonicalLocales([...navigator.languages]),
+      }));
+      record('browser locale',JSON.stringify(browserLocale));
+      assert.equal(browserLocale.language,locale);
+      assert.ok(browserLocale.canonical.length>0);
       const responsePromise=page.waitForResponse(r=>r.url()===stage.origin+'/api/health',{timeout:90000});
       // Await navigation and the actual Flutter request together, so a rejected
       // response waiter cannot become an unhandled promise on navigation errors.
-      const [,response]=await Promise.all([page.goto(stage.origin,{waitUntil:'domcontentloaded'}),responsePromise]);
+      const [,response]=await Promise.race([Promise.all([page.goto(stage.origin,{waitUntil:'domcontentloaded'}),responsePromise]),startupError]);
       assert.equal(response.status(),200);
       assert.equal(response.headers()['x-tacet-environment'],'isolated-local');
       assert.equal((await response.json()).database,'ready');
-      console.log('PASS: compiled Flutter Web health request at '+viewport.width+'px (local resources only)');
+      console.log('PASS: compiled Flutter Web health request at '+viewport.width+'px / '+locale+' (local resources only)');
     }catch(error){
       await mkdir('flutter-stage-diagnostics',{recursive:true});
       await writeFile('flutter-stage-diagnostics/browser-'+viewport.width+'.log',diagnostics.join('\n')+'\n'+String(error));
