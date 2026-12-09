@@ -27,34 +27,37 @@ void main() {
       debugPrint = (String? message,{int? wrapWidth}) {
         if (message != null) messages.add(message);
       };
-      addTearDown(() { debugPrint = previousPrint; });
-      final api = ApiClient(
-        origin: Uri.parse('http://127.0.0.1:3210'),
-        clientFactory: () => MockClient((request) async {
-          requests.add(request.url.path);
-          final Object body = request.url.path == '/api/health'
-            ? <String,Object?>{'ok':true,'database':'ready'}
-            : valid ? validHome : <String,Object?>{'boards':'invalid'};
-          return http.Response(jsonEncode(body),200,headers: const {
-            'x-tacet-environment':'isolated-local',
-            'content-type':'application/json',
-          });
-        }),
-      );
-      final data = AppData(api);
-      addTearDown(data.dispose);
-      await tester.pumpWidget(MaterialApp(home: AppDataScope(
-        data: data,
-        child: const Scaffold(body: StagingStatus()),
-      )));
-      await tester.pumpAndSettle();
-      expect(requests,['/api/health','/api/public/home']);
-      expect(find.text(valid ? 'Staging database ready' : 'Isolated backend unavailable'),findsOneWidget);
-      expect(find.text(valid ? 'Isolated backend unavailable' : 'Staging database ready'),findsNothing);
-      expect(messages.where((message)=>message.startsWith('TACET_STAGING_FRAME:')),
-        [valid ? 'TACET_STAGING_FRAME:ready' : 'TACET_STAGING_FRAME:failed:invalidResponse']);
-      expect(tester.takeException(),isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
+      try {
+        final api = ApiClient(
+          origin: Uri.parse('http://127.0.0.1:3210'),
+          clientFactory: () => MockClient((request) async {
+            requests.add(request.url.path);
+            final Object body = request.url.path == '/api/health'
+              ? <String,Object?>{'ok':true,'database':'ready'}
+              : valid ? validHome : <String,Object?>{'boards':'invalid'};
+            return http.Response(jsonEncode(body),200,headers: const {
+              'x-tacet-environment':'isolated-local',
+              'content-type':'application/json',
+            });
+          }),
+        );
+        final data = AppData(api);
+        addTearDown(data.dispose);
+        await tester.pumpWidget(MaterialApp(home: AppDataScope(
+          data: data,
+          child: const Scaffold(body: StagingStatus()),
+        )));
+        await tester.pumpAndSettle();
+        expect(requests,['/api/health','/api/public/home']);
+        expect(find.text(valid ? 'Staging database ready' : 'Isolated backend unavailable'),findsOneWidget);
+        expect(find.text(valid ? 'Isolated backend unavailable' : 'Staging database ready'),findsNothing);
+        expect(messages.where((message)=>message.startsWith('TACET_STAGING_FRAME:')),
+          [valid ? 'TACET_STAGING_FRAME:ready' : 'TACET_STAGING_FRAME:failed:invalidResponse']);
+        expect(tester.takeException(),isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      } finally {
+        debugPrint = previousPrint;
+      }
     });
   }
 }
