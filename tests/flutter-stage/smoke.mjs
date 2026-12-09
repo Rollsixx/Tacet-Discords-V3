@@ -64,7 +64,7 @@ try{
   // Seed a synthetic approved but unranked record using the real store.
   // This DB belongs to the temporary staging process; no production connection.
   const fixtureDb=createClient({url:'file:'+stage.dbPath});
-  let fixtureId;
+  let fixtureId,rankedId;
   try {
     const result=await submit(validateSubmission(fixture()),fixtureDb);
     fixtureId=result.id;
@@ -76,7 +76,8 @@ try{
       input.character='Hiyuki';input.ign='Home Player '+i;
       const saved=await submit(validateSubmission(input),fixtureDb);
       await moderate(saved.id,'approved','QA','Explicit unranked synthetic Home fixture',true,fixtureDb,true);
-      await fixtureDb.execute({sql:'INSERT INTO calculation_results(submission_id,score,engine_version,data_version,reference_case_version,verified_at,policy_id,details) VALUES (?,?,?,?,?,?,?,?)',args:[saved.id,1000-i,scoringReadiness.engineVersion,scoringReadiness.dataVersion,'test',new Date().toISOString(),scoringReadiness.policyId,'{}']});
+      if(i===0)rankedId=saved.id;
+      await fixtureDb.execute({sql:'INSERT INTO calculation_results(submission_id,score,engine_version,data_version,reference_case_version,verified_at,policy_id,details) VALUES (?,?,?,?,?,?,?,?)',args:[saved.id,1000-i,scoringReadiness.engineVersion,scoringReadiness.dataVersion,'test',new Date().toISOString(),scoringReadiness.policyId,JSON.stringify(i===0?{weapon:'AzureOath',displayStats:{totalHp:18000,totalAtk:2200,totalDef:1100,totalCritRate:0.7,totalCritDMG:2.6,energyRegen:1.2},identities:Array.from({length:5},()=>({echo:'TestEcho',set:'TestSonata'}))}:{})]});
     }
     const selected=['Hiyuki','Aemeath','Chisa'];
     const pool=await eligibleMedalCharacters(fixtureDb);
@@ -91,9 +92,23 @@ try{
   const unknownStatus=await api('/api/public/submission-status/00000000-0000-4000-8000-000000000000');
   assert.equal(unknownStatus.status,404);
   console.log('PASS: submission status HTTP contract for approved unranked and unknown IDs');
+  assert.ok(rankedId);
+  const rankedProfile=await api('/api/public/players?uid=887766550');
+  assert.equal(rankedProfile.status,200);
+  const rankedPayload=await rankedProfile.json();
+  assert.equal(rankedPayload.builds[0].id,rankedId);
+  assert.equal(rankedPayload.builds[0].data.assessment.calculation.displayStats.totalAtk,2200);
+  assert.equal(rankedPayload.builds[0].data.assessment.calculation.identities.length,5);
+  assert.equal(rankedPayload.medals.top1,1);
+  const patchProfile=await api('/api/public/players?uid=887766550&patch=1');
+  assert.equal(patchProfile.status,200);assert.equal((await patchProfile.json()).builds.length,0);
+  const image=await api('/api/assets/'+rankedId+'-1-portrait');
+  assert.equal(image.status,200);assert.equal(image.headers.get('content-type'),'image/png');
+  assert.equal(Buffer.from(await image.arrayBuffer()).subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  console.log('PASS: actual profile payload, calculation details, patch filtering and approved crop');
   const live=spawn('flutter',['test','--reporter','expanded','test/live_api_contract_test.dart'],{
     cwd:'flutter_app',stdio:'inherit',env:{...process.env,
-      TACET_LIVE_TEST_ORIGIN:stage.origin,TACET_LIVE_TEST_TOKEN:stage.token,TACET_LIVE_TEST_BUILD:fixtureId},
+      TACET_LIVE_TEST_ORIGIN:stage.origin,TACET_LIVE_TEST_TOKEN:stage.token,TACET_LIVE_TEST_BUILD:fixtureId,TACET_LIVE_RANKED_BUILD:rankedId},
   });
   const [code]=await once(live,'exit');
   assert.equal(code,0,'Dart live API contract tests failed');
@@ -117,6 +132,8 @@ try{
     {viewport:{width:390,height:844},locale:'en-PH',path:'/profiles?search=Test%20Rover'},
     {viewport:{width:768,height:1024},locale:'en-US',path:'/hall-of-fame'},
     {viewport:{width:390,height:844},locale:'en-PH',path:'/'},
+    {viewport:{width:1440,height:900},locale:'en-US',path:'/profiles?uid=887766550&build='+rankedId},
+    {viewport:{width:390,height:844},locale:'en-PH',path:'/profiles?build='+fixtureId},
   ]){
     // Chromium must expose valid BCP 47 language tags to Flutter's web engine.
     // Explicit per-context locales avoid inheriting non-browser POSIX locales.
@@ -167,13 +184,21 @@ try{
           assert.equal(m.text(),'TACET_HOME_FRAME:3:5:3');
         }));
       }
-      if(path.startsWith('/profiles?')){
+      if(path.startsWith('/profiles?search=')){
         featureChecks.push(page.waitForEvent('console',{predicate:m=>m.text().startsWith('TACET_PLAYER_SEARCH_FRAME:'),timeout:90000}).then(m=>{
           assert.equal(m.text(),'TACET_PLAYER_SEARCH_FRAME:1');
         }));
         featureChecks.push(page.waitForResponse(r=>new URL(r.url()).origin===stage.origin&&new URL(r.url()).pathname==='/api/public/players'&&new URL(r.url()).searchParams.get('search')==='Test Rover',{timeout:90000}).then(r=>{
           assert.equal(r.status(),200);assert.equal(r.headers()['x-tacet-environment'],'isolated-local');
         }));
+      }
+      if(path.includes('build=')){
+        featureChecks.push(page.waitForEvent('console',{predicate:m=>m.text().startsWith('TACET_PROFILE_FRAME:'),timeout:90000}).then(m=>{
+          assert.equal(m.text(),'TACET_PROFILE_FRAME:1:5');
+        }));
+        featureChecks.push(page.waitForResponse(r=>new URL(r.url()).origin===stage.origin&&new URL(r.url()).pathname==='/api/public/builds',{timeout:90000}).then(r=>assert.equal(r.status(),200)));
+        featureChecks.push(page.waitForResponse(r=>new URL(r.url()).origin===stage.origin&&new URL(r.url()).pathname==='/api/public/players'&&new URL(r.url()).searchParams.has('uid'),{timeout:90000}).then(r=>assert.equal(r.status(),200)));
+        featureChecks.push(page.waitForResponse(r=>new URL(r.url()).origin===stage.origin&&new URL(r.url()).pathname.endsWith('-1-portrait'),{timeout:90000}).then(r=>assert.equal(r.status(),200)));
       }
       const [,response,homeResponse]=await Promise.race([Promise.all([
         page.goto(stage.origin+path,{waitUntil:'domcontentloaded'}),responsePromise,homePromise,frameCheck,...featureChecks,
@@ -197,7 +222,7 @@ try{
       await page.locator('flt-glass-pane').waitFor({state:'attached',timeout:15000});
       // Capture the actual compiled shell for visual review, not a design mock.
       await mkdir('flutter-stage-screenshots',{recursive:true});
-      await page.screenshot({path:'flutter-stage-screenshots/'+(path==='/'?'home-':'shell-')+viewport.width+'.png',timeout:15000});
+      await page.screenshot({path:'flutter-stage-screenshots/'+(path==='/'?'home-':path.includes('build=')?'profile-detail-':'shell-')+viewport.width+'.png',timeout:15000});
       console.log('PASS: compiled Flutter Web health request at '+viewport.width+'px / '+locale+' / '+path+' (local resources only)');
     }catch(error){
       await mkdir('flutter-stage-diagnostics',{recursive:true});

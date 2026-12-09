@@ -4,7 +4,6 @@ import '../../core/data/app_data.dart';
 import '../../core/data/data_controller.dart';
 import '../../core/data/models.dart';
 import '../home/home_cards.dart';
-import '../home/player_search.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/destinations.dart';
 import '../../design/components.dart';
@@ -219,13 +218,6 @@ class PlannedShellPage extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start, children: [
       TacetHeading(eyebrow: content.eyebrow, title: content.title, description: content.description),
       const SizedBox(height: 20),
-      if (uri.path == '/profiles' && (uri.queryParameters['search'] ?? '').isNotEmpty) ...[
-        Text('Search context: ${uri.queryParameters['search']}', key: const ValueKey('search-context')),
-        HomePlayerSearch(key:ValueKey(uri.queryParameters['search']),query:uri.queryParameters['search']!),
-        const SizedBox(height: 12),
-      ],
-      if(uri.path=='/profiles'&&uri.queryParameters['uid']!=null) Text('Player UID: ${uri.queryParameters['uid']}'),
-      if(uri.path=='/profiles'&&uri.queryParameters['build']!=null) Text('Build ID: ${uri.queryParameters['build']}'),
       if(uri.path=='/leaderboards'&&uri.queryParameters['character']!=null) Text('Resonator: ${uri.queryParameters['character']}'),
       TacetTag('Implementation planned · Phase ${content.phase}'),
       const SizedBox(height: 12),

@@ -62,7 +62,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     expect(find.text('Search context: 812345678'), findsOneWidget);
-    expect(find.text('Application shell ready'), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-search')), findsOneWidget);
   });
   testWidgets('overlay excludes normal navigation', (tester) async {
     setViewport(tester, const Size(1440, 900));

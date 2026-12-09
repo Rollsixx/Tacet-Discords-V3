@@ -9,6 +9,7 @@ void main() {
   final credential=Platform.environment['TACET_LIVE_TEST_TOKEN'];
   final fixtureId=Platform.environment['TACET_LIVE_TEST_BUILD'];
   test('real isolated API contracts through Dart data layer',() async {
+    final rankedId=Platform.environment['TACET_LIVE_RANKED_BUILD'];
     final api=ApiClient(origin:Uri.parse(endpoint!));
     addTearDown(api.close);
     final repo=PublicRepository(api);
@@ -21,6 +22,17 @@ void main() {
     expect(home.topPlayers.map((p)=>p.points),[3,2,1]);
     final players=await repo.players(search:'Test Rover');
     expect(players.players.any((p)=>p.uid=='812345678'),isTrue);
+    if(rankedId!=null){
+      final ranked=await repo.profile('887766550');
+      final build=ranked.builds.single;
+      expect(build.id,rankedId);
+      expect(build.score,1000);
+      expect(build.details.stats['totalAtk'],2200);
+      expect(build.details.identities.length,5);
+      expect(ranked.medals?.gold,1);
+      expect((await repo.profile('887766550',patch:'1')).builds,isEmpty);
+      expect((await api.approvedImage('$rankedId-1-portrait')).take(8),[137,80,78,71,13,10,26,10]);
+    }
     final profile=await repo.profile('812345678');
     expect(profile.page,1);
     expect(profile.builds.any((b)=>b.id==fixtureId),isTrue);

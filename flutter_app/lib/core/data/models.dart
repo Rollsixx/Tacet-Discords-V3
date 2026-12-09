@@ -56,13 +56,13 @@ class HomeBoard {
 }
 
 class MedalStanding {
-  const MedalStanding(this.uid,this.ign,this.rank,this.gold,this.silver,this.bronze,this.total,this.points,{this.avatarCharacter,this.character,this.rankDays,this.rankMovement});
-  factory MedalStanding.fromJson(Json j) => MedalStanding(str(j,'uid'),str(j,'ign'),integer(j,'rank'),integer(j,'gold'),integer(j,'silver'),integer(j,'bronze'),integer(j,'total'),number(j,'points'),avatarCharacter:optionalString(j,'avatarCharacter'),character:optionalString(j,'character'),rankDays:optionalInt(j,'rankDays'),rankMovement:optionalInt(j,'rankMovement'));
+  const MedalStanding(this.uid,this.ign,this.rank,this.gold,this.silver,this.bronze,this.total,this.points,{this.avatarCharacter,this.character,this.rankDays,this.rankMovement,this.bestRank,this.bestTop1Days});
+  factory MedalStanding.fromJson(Json j) => MedalStanding(str(j,'uid'),str(j,'ign'),integer(j,'rank'),integer(j,'gold'),integer(j,'silver'),integer(j,'bronze'),integer(j,'total'),number(j,'points'),avatarCharacter:optionalString(j,'avatarCharacter'),character:optionalString(j,'character'),rankDays:optionalInt(j,'rankDays'),rankMovement:optionalInt(j,'rankMovement'),bestRank:optionalInt(j,'bestRank'),bestTop1Days:optionalInt(j,'bestTop1Days'));
   final String uid,ign;
   final int rank,gold,silver,bronze,total;
   final double points;
   final String? avatarCharacter,character;
-  final int? rankDays,rankMovement;
+  final int? rankDays,rankMovement,bestRank,bestTop1Days;
 }
 
 class HomeData {
@@ -85,8 +85,9 @@ class PlayerSummary {
 }
 
 class PlayerSearch {
-  const PlayerSearch(this.players,this.hasMore,this.topPlayers);
-  factory PlayerSearch.fromJson(Json j) => PlayerSearch(rows(j,'players',PlayerSummary.fromJson),boolean(j,'hasMore'),j['topPlayers']==null?const []:rows(j,'topPlayers',MedalStanding.fromJson));
+  const PlayerSearch(this.players,this.hasMore,this.topPlayers,{this.updatedAt});
+  factory PlayerSearch.fromJson(Json j) => PlayerSearch(rows(j,'players',PlayerSummary.fromJson),boolean(j,'hasMore'),j['topPlayers']==null?const []:rows(j,'topPlayers',MedalStanding.fromJson),updatedAt:optionalString(j,'topPlayersUpdatedAt'));
+  final String? updatedAt;
   final List<PlayerSummary> players;
   // Server search is capped, not paginated. Do not invent next pages.
   final bool hasMore;
@@ -107,8 +108,11 @@ class EchoSlot {
 }
 
 class BuildSummary {
-  const BuildSummary(this.id,this.uid,this.ign,this.character,this.status,this.createdAt,this.identityVerified,this.score,this.rank,this.slots,this.avatarCharacter,this.rankMovement);
-  factory BuildSummary.fromJson(Json j) => BuildSummary(str(j,'id'),str(j,'uid'),str(j,'ign'),str(j,'character'),str(j,'status'),str(j,'createdAt'),boolean(j,'identityVerified'),j['score']==null?null:number(j,'score'),optionalInt(j,'rank'),rows(jsonObject(j['data']),'slots',EchoSlot.fromJson),optionalString(j,'avatarCharacter'),optionalInt(j,'rankMovement'));
+  const BuildSummary(this.id,this.uid,this.ign,this.character,this.status,this.createdAt,this.identityVerified,this.score,this.rank,this.slots,this.avatarCharacter,this.rankMovement,{this.details=const BuildDetails(),this.rankDays,this.bestRank,this.bestTop1Days,this.rankSince,this.rankTrackingSince});
+  factory BuildSummary.fromJson(Json j) => BuildSummary(str(j,'id'),str(j,'uid'),str(j,'ign'),str(j,'character'),str(j,'status'),str(j,'createdAt'),boolean(j,'identityVerified'),j['score']==null?null:number(j,'score'),optionalInt(j,'rank'),rows(jsonObject(j['data']),'slots',EchoSlot.fromJson),optionalString(j,'avatarCharacter'),optionalInt(j,'rankMovement'),details:BuildDetails.fromJson(jsonObject(j['data'])),rankDays:optionalInt(j,'rankDays'),bestRank:optionalInt(j,'bestRank'),bestTop1Days:optionalInt(j,'bestTop1Days'),rankSince:optionalString(j,'rankSince'),rankTrackingSince:optionalString(j,'rankTrackingSince'));
+  final BuildDetails details;
+  final int? rankDays,bestRank,bestTop1Days;
+  final String? rankSince,rankTrackingSince;
   final String id,uid,ign,character,status,createdAt;
   final bool identityVerified;
   final double? score;
@@ -126,8 +130,11 @@ class ScoringInfo {
 }
 
 class BuildPage {
-  const BuildPage(this.builds,this.page,this.hasMore,this.totalBuilds,this.scoring,this.rotationReady,this.medalEligibility);
-  factory BuildPage.fromJson(Json j) => BuildPage(rows(j,'builds',BuildSummary.fromJson),integer(j,'page'),boolean(j,'hasMore'),optionalInt(j,'totalBuilds'),ScoringInfo.fromJson(jsonObject(j['scoring'])),j['rotationReady']==null?null:boolean(j,'rotationReady'),j['medalEligibility']==null?const []:strings(j,'medalEligibility'));
+  const BuildPage(this.builds,this.page,this.hasMore,this.totalBuilds,this.scoring,this.rotationReady,this.medalEligibility,{this.medals,this.medalStanding,this.rankHistory=const []});
+  factory BuildPage.fromJson(Json j) => BuildPage(rows(j,'builds',BuildSummary.fromJson),integer(j,'page'),boolean(j,'hasMore'),optionalInt(j,'totalBuilds'),ScoringInfo.fromJson(jsonObject(j['scoring'])),j['rotationReady']==null?null:boolean(j,'rotationReady'),j['medalEligibility']==null?const []:strings(j,'medalEligibility'),medals:j['medals']==null?null:ProfileMedals.fromJson(jsonObject(j['medals'])),medalStanding:j['medalStanding']==null?null:MedalStanding.fromJson(jsonObject(j['medalStanding'])),rankHistory:j['rankHistory']==null?const []:rows(j,'rankHistory',RankEvent.fromJson));
+  final ProfileMedals? medals;
+  final MedalStanding? medalStanding;
+  final List<RankEvent> rankHistory;
   final List<BuildSummary> builds;
   final int page;
   final bool hasMore;
@@ -158,4 +165,54 @@ class StaffOverview {
   factory StaffOverview.fromJson(Json j) => StaffOverview(integer(j,'pending'),integer(j,'approved'),integer(j,'unverified'),integer(j,'players'),optionalInt(j,'oldestPendingAgeHours'));
   final int pending,approved,unverified,players;
   final int? oldestPendingAgeHours;
+}
+
+Json _optionalObject(Object? value) => value==null ? const <String,Object?>{} : jsonObject(value);
+
+class EchoIdentity {
+  const EchoIdentity(this.echo,this.set);
+  factory EchoIdentity.fromJson(Json j)=>EchoIdentity(str(j,'echo'),str(j,'set'));
+  final String echo,set;
+}
+
+class BuildDetails {
+  const BuildDetails({this.weapon,this.weaponKey,this.weaponType,this.benchmarkWeapon,this.reason,this.chain,this.talents=const [],this.stats=const {},this.identities=const [],this.awaitingRotation=false});
+  factory BuildDetails.fromJson(Json data) {
+    final assessment=_optionalObject(data['assessment']);
+    final calculation=_optionalObject(assessment['calculation']);
+    final actual={..._optionalObject(assessment['profileDetails']),..._optionalObject(data['manualProfileDetails'])};
+    final stats=_optionalObject(calculation['displayStats']??calculation['finalStats']);
+    final talents=actual['talents'];
+    if(talents!=null&&talents is! List<Object?>) return _bad();
+    return BuildDetails(
+      weapon:optionalString(actual,'weapon'),weaponKey:optionalString(actual,'weaponKey'),
+      weaponType:optionalString(actual,'weaponType'),benchmarkWeapon:optionalString(calculation,'weapon'),
+      reason:optionalString(assessment,'reason'),chain:optionalInt(actual,'resonanceChain'),
+      talents:talents is List<Object?>?List<int?>.unmodifiable(talents.map((v)=>v==null?null:integer({'v':v},'v'))):const [],
+      stats:Map<String,double>.unmodifiable({for(final k in stats.keys) k:number(stats,k)}),
+      identities:calculation['identities']==null?const []:rows(calculation,'identities',EchoIdentity.fromJson),
+      awaitingRotation:assessment['awaitingRotation']==null?false:boolean(assessment,'awaitingRotation'),
+    );
+  }
+  final String? weapon,weaponKey,weaponType,benchmarkWeapon,reason;
+  final int? chain;
+  final List<int?> talents;
+  final Map<String,double> stats;
+  final List<EchoIdentity> identities;
+  final bool awaitingRotation;
+}
+
+class ProfileMedals {
+  const ProfileMedals(this.gold,this.silver,this.bronze,this.total);
+  factory ProfileMedals.fromJson(Json j)=>ProfileMedals(integer(j,'top1'),integer(j,'top2'),integer(j,'top3'),integer(j,'total'));
+  final int gold,silver,bronze,total;
+}
+
+class RankEvent {
+  const RankEvent(this.id,this.character,this.type,this.oldRank,this.newRank,this.oldScore,this.newScore,this.buildId,this.changedAt);
+  factory RankEvent.fromJson(Json j)=>RankEvent(integer(j,'id'),str(j,'character'),str(j,'type'),optionalInt(j,'oldRank'),optionalInt(j,'newRank'),j['oldScore']==null?null:number(j,'oldScore'),j['newScore']==null?null:number(j,'newScore'),str(j,'buildId'),str(j,'changedAt'));
+  final int id;
+  final String character,type,buildId,changedAt;
+  final int? oldRank,newRank;
+  final double? oldScore,newScore;
 }

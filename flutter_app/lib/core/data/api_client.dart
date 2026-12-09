@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../build_environment.dart';
 
@@ -149,7 +150,7 @@ class ApiClient {
       _checkOpen();
       cancel?.check();
       try {
-        final body = await _request(uri, token, cancel);
+        final body = utf8.decode(await _request(uri, token, cancel));
         _checkOpen();
         cancel?.check();
         final value = jsonObject(jsonDecode(body));
@@ -179,10 +180,25 @@ class ApiClient {
     try { await done.future; } finally { timer.cancel(); unsubscribe?.call(); }
   }
 
-  Future<String> _request(Uri uri, String? token, CancelToken? cancel) async {
+  Future<Uint8List> approvedImage(String id,{CancelToken? cancel}) async {
+    _checkOpen();
+    if(!RegExp(r'^[a-f0-9-]{36}-(?:[1-5]-(?:portrait|sonata)|weapon)$').hasMatch(id)) {
+      throw const ApiException(ApiFailure.unsafeEndpoint);
+    }
+    cancel?.check();
+    final bytes=await _request(origin.replace(path:'/api/assets/$id'),null,cancel,image:true);
+    _checkOpen();
+    cancel?.check();
+    if(bytes.length<8||bytes[0]!=137||bytes[1]!=80||bytes[2]!=78||bytes[3]!=71||bytes[4]!=13||bytes[5]!=10||bytes[6]!=26||bytes[7]!=10) {
+      throw const ApiException(ApiFailure.invalidResponse);
+    }
+    return bytes;
+  }
+
+  Future<Uint8List> _request(Uri uri, String? token, CancelToken? cancel,{bool image=false}) async {
     _checkOpen();
     final client = _client ??= _factory();
-    final stop = Completer<String>();
+    final stop = Completer<Uint8List>();
     final abort = Completer<void>();
     var completed = false;
     // Abort only this request on cancellation or timeout, not other calls
@@ -193,10 +209,10 @@ class ApiClient {
     }
     final unsubscribe = cancel?.subscribe(() => stopRequest(ApiFailure.cancelled));
     final timer = Timer(timeout, () => stopRequest(ApiFailure.timeout));
-    Future<String> send() async {
+    Future<Uint8List> send() async {
       final request = http.AbortableRequest('GET', uri, abortTrigger: abort.future)
         ..followRedirects = false;
-      request.headers['Accept'] = 'application/json';
+      request.headers['Accept'] = image?'image/png':'application/json';
       if (token != null) request.headers['Authorization'] = 'Bearer $token';
       final response = await client.send(request);
       if (response.headers['x-tacet-environment'] != 'isolated-local' ||
@@ -216,20 +232,20 @@ class ApiClient {
         };
         throw ApiException(kind, status: status);
       }
-      if (!(response.headers['content-type'] ?? '').toLowerCase().startsWith('application/json')) {
+      if (!(response.headers['content-type'] ?? '').toLowerCase().startsWith(image?'image/png':'application/json')) {
         throw const ApiException(ApiFailure.invalidResponse);
       }
       final bytes = <int>[];
       await for (final chunk in response.stream) {
-        if (bytes.length + chunk.length > 8 * 1024 * 1024) {
+        if (bytes.length + chunk.length > (image?2:8) * 1024 * 1024) {
           throw const ApiException(ApiFailure.invalidResponse);
         }
         bytes.addAll(chunk);
       }
-      return utf8.decode(bytes);
+      return Uint8List.fromList(bytes);
     }
     try {
-      final body = await Future.any<String>([stop.future, send()]);
+      final body = await Future.any<Uint8List>([stop.future, send()]);
       completed = true;
       return body;
     } on http.ClientException {
