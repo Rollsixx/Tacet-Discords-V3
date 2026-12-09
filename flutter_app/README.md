@@ -1,4 +1,4 @@
-# Tacet Discords Flutter — Phase 03
+# Tacet Discords Flutter — Phase 04
 
 Shared Flutter Web and Android frontend. Source design baseline: original Next.js production commit 23348697c8e8c7eee5e57929647ced50a5dddb13. The existing website and API are unchanged. See docs/FLUTTER_DESIGN_SYSTEM.md for tokens, routes, design decisions and acceptance criteria; docs/FLUTTER_STAGE.md for isolated backend setup.
 

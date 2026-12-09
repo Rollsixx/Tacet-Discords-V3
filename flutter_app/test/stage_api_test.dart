@@ -34,7 +34,7 @@ void main() {
       expect(request.url.toString(), 'http://127.0.0.1:3210/api/health');
       expect(request.followRedirects, isFalse);
       return http.Response('{"ok":true,"database":"ready"}', 200,
-        headers: {'x-tacet-environment':'isolated-local'});
+        headers: {'x-tacet-environment':'isolated-local','content-type':'application/json'});
     });
     addTearDown(client.close);
     expect(await StageApi(origin: native('http://127.0.0.1:3210')!, client: client).health(), isTrue);

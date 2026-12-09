@@ -4,6 +4,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {chromium} from '@playwright/test';
 import {createClient} from '@libsql/client';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {fixture} from '../../src/lib/server/fixtures.mjs';
+import {validateSubmission} from '../../src/lib/server/validation.ts';
+import {submit} from '../../src/lib/server/submission-store.ts';
+import {moderate} from '../../src/lib/server/store.ts';
 import {checkSafety,localHost,startFlutterStage} from '../../scripts/flutter-stage.mjs';
 
 const temp=await mkdtemp(join(tmpdir(),'tacet-guard-test-'));
@@ -51,6 +57,22 @@ try{
     assert.equal(String(r.rows[0]?.value),String(!character.eligible));
   }finally{db.close();}
   console.log('PASS: real isolated APIs, public reads, authentication, invalid scanner/submission rejection, cross-origin protection, authorized isolated database mutation');
+  // Seed a synthetic approved but unranked record using the real store.
+  // This DB belongs to the temporary staging process; no production connection.
+  const fixtureDb=createClient({url:'file:'+stage.dbPath});
+  let fixtureId;
+  try {
+    const result=await submit(validateSubmission(fixture()),fixtureDb);
+    fixtureId=result.id;
+    await moderate(fixtureId,'approved','CI test moderator','Explicit unranked synthetic API fixture',true,fixtureDb,true);
+  } finally { fixtureDb.close(); }
+  const live=spawn('flutter',['test','--reporter','expanded','test/live_api_contract_test.dart'],{
+    cwd:'flutter_app',stdio:'inherit',env:{...process.env,
+      TACET_LIVE_TEST_ORIGIN:stage.origin,TACET_LIVE_TEST_TOKEN:stage.token,TACET_LIVE_TEST_BUILD:fixtureId},
+  });
+  const [code]=await once(live,'exit');
+  assert.equal(code,0,'Dart live API contract tests failed');
+  console.log('PASS: Dart typed repositories against real isolated API, synthetic record, unranked score, staff authentication and pagination');
   browser=await chromium.launch({headless:true});
   for(const {viewport,locale,path} of [
     {viewport:{width:1440,height:900},locale:'en-US',path:'/'},
@@ -89,9 +111,13 @@ try{
       assert.equal(browserLocale.language,locale);
       assert.ok(browserLocale.canonical.length>0);
       const responsePromise=page.waitForResponse(r=>r.url()===stage.origin+'/api/health',{timeout:90000});
+      const homePromise=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/public/home'&&new URL(r.url()).origin===stage.origin,{timeout:90000});
       // Await navigation and the actual Flutter request together, so a rejected
       // response waiter cannot become an unhandled promise on navigation errors.
-      const [,response]=await Promise.race([Promise.all([page.goto(stage.origin+path,{waitUntil:'domcontentloaded'}),responsePromise]),startupError]);
+      const [,response,homeResponse]=await Promise.race([Promise.all([page.goto(stage.origin+path,{waitUntil:'domcontentloaded'}),responsePromise,homePromise]),startupError]);
+      assert.equal(homeResponse.status(),200);
+      assert.equal(homeResponse.headers()['x-tacet-environment'],'isolated-local');
+      assert.ok(Array.isArray((await homeResponse.json()).boards));
       assert.equal(response.status(),200);
       assert.equal(response.headers()['x-tacet-environment'],'isolated-local');
       assert.equal((await response.json()).database,'ready');
