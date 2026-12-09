@@ -13,6 +13,7 @@ class StagingStatus extends StatefulWidget {
 class _StagingStatusState extends State<StagingStatus> {
   AppData? _data;
   final _controller = DataController<bool>();
+  LoadState? _reportedState;
 
   @override
   void didChangeDependencies() {
@@ -35,6 +36,20 @@ class _StagingStatusState extends State<StagingStatus> {
     });
   }
 
+  // Report only a terminal state that survives the actual widget frame.
+  // No credentials, response contents, or user records are logged.
+  void _reportFrame(LoadState state) {
+    if (_data == null || _reportedState == state ||
+        (state != LoadState.ready && state != LoadState.failed)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _controller.state != state || _reportedState == state) return;
+      _reportedState = state;
+      final outcome = state == LoadState.ready
+        ? 'ready' : 'failed:${_controller.error?.kind.name ?? 'unknown'}';
+      debugPrint('TACET_STAGING_FRAME:$outcome');
+    });
+  }
+
   @override
   void dispose() { _controller.dispose(); super.dispose(); }
 
@@ -42,6 +57,8 @@ class _StagingStatusState extends State<StagingStatus> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _controller,
     builder: (context, child) {
+      if (_controller.state == LoadState.loading) _reportedState = null;
+      _reportFrame(_controller.state);
       final ready = _data != null && _controller.state == LoadState.ready;
       final checking = _controller.state == LoadState.loading;
       final status = _data == null ? 'Backend disconnected'
