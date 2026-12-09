@@ -58,7 +58,11 @@ class _StagingStatusState extends State<StagingStatus> {
           spacing: 10, runSpacing: 2,
           children: [
             const Text('DEVELOPMENT / PHASE 04', style: TextStyle(color: TacetTokens.accentMuted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1)),
-            Semantics(liveRegion: true, child: Text(status, style: TextStyle(fontSize: 12, color: ready ? TacetTokens.success : TacetTokens.muted))),
+            Semantics(
+              container: true, identifier: 'staging-status', label: status,
+              excludeSemantics: true, liveRegion: true,
+              child: Text(status, style: TextStyle(fontSize: 12, color: ready ? TacetTokens.success : TacetTokens.muted)),
+            ),
             if (_data != null)
               TextButton(onPressed: checking ? null : _check, style: TextButton.styleFrom(minimumSize: const Size(44, 40)), child: const Text('Retry connection')),
           ],

@@ -15,14 +15,68 @@ http.Response response(Object body,{int status=200,Map<String,String> headers=st
   http.Response(jsonEncode(body),status,headers:headers);
 Matcher failure(ApiFailure kind) => isA<ApiException>().having((e)=>e.kind,'kind',kind);
 
-ApiClient api(Future<http.Response> Function(http.Request) handler,{DateTime Function()? clock,Duration timeout=const Duration(seconds:2)}) =>
-  ApiClient(origin:origin,clientFactory:()=>MockClient(handler),clock:clock,timeout:timeout,retryDelay:Duration.zero);
+ApiClient api(Future<http.Response> Function(http.Request) handler,{DateTime Function()? clock,Duration timeout=const Duration(seconds:2)}) {
+  final client = ApiClient(origin:origin,clientFactory:()=>MockClient(handler),clock:clock,timeout:timeout,retryDelay:Duration.zero);
+  addTearDown(client.close);
+  return client;
+}
+
+class TrackingTransport extends http.BaseClient {
+  int closeCount = 0;
+  final List<http.AbortableRequest> requests = [];
+  final List<bool> aborted = [];
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final abortable = request as http.AbortableRequest;
+    final index = requests.length;
+    requests.add(abortable);
+    aborted.add(false);
+    final signal = abortable.abortTrigger!;
+    signal.then<void>((_) { aborted[index] = true; });
+    if (request.url.path == '/api/public/home') {
+      await signal;
+      throw http.ClientException('Cancelled',request.url);
+    }
+    return http.StreamedResponse(
+      Stream.value(utf8.encode('{"ok":true,"database":"ready"}')),
+      200,headers:stageHeaders,
+    );
+  }
+  @override
+  void close() { closeCount++; }
+}
 
 const overview = {'overview':{'pending':1,'approved':2,'unverified':0,'players':2,'oldestPendingAgeHours':null}};
 const scoring = ScoringInfo(true,'reason','engine','data','policy','damage',[]);
 BuildSummary build(String id) => BuildSummary(id,'812345678','Test Rover','Jinhsi','approved','2026-01-01',true,null,null,const [],null,null);
 
 void main() {
+  test('successful requests reuse transport and cancellation is request-scoped',() async {
+    final transport = TrackingTransport();
+    var creations = 0;
+    final client = ApiClient(origin:origin,clientFactory:() {
+      creations++;
+      return transport;
+    });
+    addTearDown(client.close);
+    expect((await PublicRepository(client).health()).ready,isTrue);
+    final token = CancelToken();
+    final pending = client.get('/api/public/home',cancel:token);
+    final expected = expectLater(pending,throwsA(failure(ApiFailure.cancelled)));
+    expect((await PublicRepository(client).health()).ready,isTrue);
+    token.cancel();
+    await expected;
+    await Future<void>.delayed(Duration.zero);
+    expect(creations,1);
+    expect(transport.aborted,[false,true,false]);
+    expect(transport.closeCount,0);
+    expect((await PublicRepository(client).health()).ready,isTrue);
+    client.close();
+    client.close();
+    expect(transport.closeCount,1);
+    await expectLater(client.get('/api/health'),throwsA(failure(ApiFailure.cancelled)));
+  });
+
   test('public cache TTL, refresh, invalidation and query isolation',() async {
     var count=0;
     var now=DateTime.utc(2026);

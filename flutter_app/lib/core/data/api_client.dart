@@ -81,6 +81,8 @@ class ApiClient {
   final Duration timeout, retryDelay;
   final Map<Uri, _CacheEntry> _cache = {};
   int _cacheEpoch = 0;
+  http.Client? _client;
+  bool _closed = false;
   static const _public = {
     '/api/public/home', '/api/public/players', '/api/public/builds',
     '/api/public/leaderboards', '/api/public/game-catalog',
@@ -93,6 +95,19 @@ class ApiClient {
   void invalidatePublicCache() {
     _cacheEpoch++;
     _cache.clear();
+  }
+
+  /// One transport per API scope. Do not abort completed browser fetches.
+  void close() {
+    if (_closed) return;
+    _closed = true;
+    invalidatePublicCache();
+    _client?.close();
+    _client = null;
+  }
+
+  void _checkOpen() {
+    if (_closed) throw const ApiException(ApiFailure.cancelled);
   }
 
   Future<Json> get(String path, {Map<String, String> query = const {},
@@ -118,6 +133,7 @@ class ApiClient {
   Future<Json> _get(String path, {required Map<String, String> query,
     required Duration ttl, required bool refresh, CancelToken? cancel,
     String? token}) async {
+    _checkOpen();
     cancel?.check();
     final keys = query.keys.toList()..sort();
     final uri = origin.replace(path: path, queryParameters:
@@ -130,9 +146,11 @@ class ApiClient {
     }
     _cache.remove(uri);
     for (var attempt = 0; ; attempt++) {
+      _checkOpen();
       cancel?.check();
       try {
         final body = await _request(uri, token, cancel);
+        _checkOpen();
         cancel?.check();
         final value = jsonObject(jsonDecode(body));
         if (ttl > Duration.zero && epoch == _cacheEpoch) {
@@ -162,18 +180,22 @@ class ApiClient {
   }
 
   Future<String> _request(Uri uri, String? token, CancelToken? cancel) async {
-    final client = _factory();
+    _checkOpen();
+    final client = _client ??= _factory();
     final stop = Completer<String>();
-    // Each attempt owns its HTTP client. Cancellation/timeout closes it,
-    // including any ongoing response body read, without affecting other calls.
-    final unsubscribe = cancel?.subscribe(() {
-      if (!stop.isCompleted) stop.completeError(const ApiException(ApiFailure.cancelled));
-    });
-    final timer = Timer(timeout, () {
-      if (!stop.isCompleted) stop.completeError(const ApiException(ApiFailure.timeout));
-    });
+    final abort = Completer<void>();
+    var completed = false;
+    // Abort only this request on cancellation or timeout, not other calls
+    // sharing the transport. A successful body read must not trigger abort.
+    void stopRequest(ApiFailure kind) {
+      if (!stop.isCompleted) stop.completeError(ApiException(kind));
+      if (!abort.isCompleted) abort.complete();
+    }
+    final unsubscribe = cancel?.subscribe(() => stopRequest(ApiFailure.cancelled));
+    final timer = Timer(timeout, () => stopRequest(ApiFailure.timeout));
     Future<String> send() async {
-      final request = http.Request('GET', uri)..followRedirects = false;
+      final request = http.AbortableRequest('GET', uri, abortTrigger: abort.future)
+        ..followRedirects = false;
       request.headers['Accept'] = 'application/json';
       if (token != null) request.headers['Authorization'] = 'Bearer $token';
       final response = await client.send(request);
@@ -207,8 +229,11 @@ class ApiClient {
       return utf8.decode(bytes);
     }
     try {
-      return await Future.any<String>([stop.future, send()]);
+      final body = await Future.any<String>([stop.future, send()]);
+      completed = true;
+      return body;
     } on http.ClientException {
+      _checkOpen();
       cancel?.check();
       throw const ApiException(ApiFailure.network);
     } on FormatException {
@@ -216,7 +241,7 @@ class ApiClient {
     } finally {
       timer.cancel();
       unsubscribe?.call();
-      client.close();
+      if (!completed && !abort.isCompleted) abort.complete();
     }
   }
 }

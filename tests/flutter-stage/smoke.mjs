@@ -123,10 +123,19 @@ try{
       const [,response,homeResponse]=await Promise.race([Promise.all([page.goto(stage.origin+path,{waitUntil:'domcontentloaded'}),responsePromise,homePromise]),startupError]);
       assert.equal(homeResponse.status(),200);
       assert.equal(homeResponse.headers()['x-tacet-environment'],'isolated-local');
-      assert.ok(Array.isArray((await homeResponse.json()).boards));
       assert.equal(response.status(),200);
       assert.equal(response.headers()['x-tacet-environment'],'isolated-local');
-      assert.equal((await response.json()).database,'ready');
+      // HTTP headers alone are not sufficient. Use Flutter's existing
+      // accessibility opt-in and wait for the app's real typed-read state.
+      // This avoids CDP response-body retention being treated as app failure.
+      // Health + Home JSON contracts are independently verified above by Dart.
+      const semantics=page.locator('flt-semantics-placeholder, [flt-semantics-identifier="staging-status"]');
+      await semantics.first().waitFor({state:'attached',timeout:15000});
+      const enable=page.locator('flt-semantics-placeholder');
+      if(await enable.count())await enable.first().dispatchEvent('click');
+      const ready=page.locator('[flt-semantics-identifier="staging-status"][aria-label="Staging database ready"]');
+      await Promise.race([ready.waitFor({state:'attached',timeout:30000}),startupError]);
+      record('application state','Staging database ready (typed health and Home decoded)');
       const actualUrl=new URL(page.url());
       const expectedUrl=new URL(path,stage.origin);
       assert.equal(actualUrl.origin,expectedUrl.origin);
@@ -145,7 +154,8 @@ try{
       console.log('PASS: compiled Flutter Web health request at '+viewport.width+'px / '+locale+' / '+path+' (local resources only)');
     }catch(error){
       await mkdir('flutter-stage-diagnostics',{recursive:true});
-      await writeFile('flutter-stage-diagnostics/browser-'+viewport.width+'.log',diagnostics.join('\n')+'\n'+String(error));
+      const rendered=await page.locator('[flt-semantics-identifier="staging-status"]').getAttribute('aria-label',{timeout:1000}).catch(()=>null);
+      await writeFile('flutter-stage-diagnostics/browser-'+viewport.width+'.log',diagnostics.join('\n')+'\nRendered status: '+String(rendered)+'\n'+String(error));
       await page.screenshot({path:'flutter-stage-diagnostics/browser-'+viewport.width+'.png',timeout:5000}).catch(()=>{});
       throw error;
     }finally{await page.close();}

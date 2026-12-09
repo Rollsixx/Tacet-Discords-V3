@@ -10,6 +10,7 @@ void main() {
   final fixtureId=Platform.environment['TACET_LIVE_TEST_BUILD'];
   test('real isolated API contracts through Dart data layer',() async {
     final api=ApiClient(origin:Uri.parse(endpoint!));
+    addTearDown(api.close);
     final repo=PublicRepository(api);
     expect((await repo.health()).ready,isTrue);
     final home=await repo.home();
