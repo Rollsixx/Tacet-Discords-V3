@@ -167,10 +167,10 @@ class _HofPageViewState extends State<HofPageView>{
   @override
   Widget build(BuildContext context)=>TacetPageFrame(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     if(_view.isEmpty) ...[
-      ClipRRect(borderRadius:BorderRadius.circular(14),child:Stack(alignment:Alignment.centerLeft,children:[
-        const HofArtwork(height:220),
-        const Positioned.fill(child:DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(colors:[Color(0xeb090b0f),Color(0x50090b0f)])))),
-        const Padding(padding:EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+      ClipRRect(borderRadius:BorderRadius.circular(14),child:const Stack(alignment:Alignment.centerLeft,children:[
+        HofArtwork(height:220),
+        Positioned.fill(child:DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(colors:[Color(0xeb090b0f),Color(0x50090b0f)])))),
+        Padding(padding:EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
           TacetEyebrow('Wuthering Waves · Community Legends'),Text('HALL OF FAME.',style:TextStyle(fontSize:29,fontWeight:FontWeight.w900)),
           Text('A place for unforgettable Hologram challenges and the players who rise above them.'),
         ])),
