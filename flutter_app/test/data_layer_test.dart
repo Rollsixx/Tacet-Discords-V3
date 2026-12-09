@@ -30,7 +30,7 @@ void main() {
       count++;
       expect(request.followRedirects,isFalse);
       expect(request.headers.containsKey('Authorization'),isFalse);
-      return response({'players':[],'hasMore':false});
+      return response({'players':<Json>[],'hasMore':false});
     },clock:()=>now);
     final repository=PublicRepository(client);
     await repository.players(search:'Test Rover');
