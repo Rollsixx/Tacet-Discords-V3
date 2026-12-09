@@ -74,7 +74,7 @@ class _StagingStatusState extends State<StagingStatus> {
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 10, runSpacing: 2,
           children: [
-            const Text('DEVELOPMENT / PHASE 04', style: TextStyle(color: TacetTokens.accentMuted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1)),
+            const Text('DEVELOPMENT / PHASE 05', style: TextStyle(color: TacetTokens.accentMuted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1)),
             Semantics(
               container: true, identifier: 'staging-status', label: status,
               excludeSemantics: true, liveRegion: true,

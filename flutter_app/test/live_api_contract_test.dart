@@ -16,6 +16,9 @@ void main() {
     final home=await repo.home();
     expect(home.featured,isNotEmpty);
     expect(home.boards.map((b)=>b.character),home.featured.map((r)=>r.name));
+    expect(home.featured.map((r)=>r.name),['Hiyuki','Aemeath','Chisa']);
+    expect(home.boards.first.players.map((p)=>p.rank),[1,2,3,4,5]);
+    expect(home.topPlayers.map((p)=>p.points),[3,2,1]);
     final players=await repo.players(search:'Test Rover');
     expect(players.players.any((p)=>p.uid=='812345678'),isTrue);
     final profile=await repo.profile('812345678');

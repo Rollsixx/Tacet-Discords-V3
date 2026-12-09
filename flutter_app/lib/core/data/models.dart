@@ -56,11 +56,13 @@ class HomeBoard {
 }
 
 class MedalStanding {
-  const MedalStanding(this.uid,this.ign,this.rank,this.gold,this.silver,this.bronze,this.total,this.points);
-  factory MedalStanding.fromJson(Json j) => MedalStanding(str(j,'uid'),str(j,'ign'),integer(j,'rank'),integer(j,'gold'),integer(j,'silver'),integer(j,'bronze'),integer(j,'total'),number(j,'points'));
+  const MedalStanding(this.uid,this.ign,this.rank,this.gold,this.silver,this.bronze,this.total,this.points,{this.avatarCharacter,this.character,this.rankDays,this.rankMovement});
+  factory MedalStanding.fromJson(Json j) => MedalStanding(str(j,'uid'),str(j,'ign'),integer(j,'rank'),integer(j,'gold'),integer(j,'silver'),integer(j,'bronze'),integer(j,'total'),number(j,'points'),avatarCharacter:optionalString(j,'avatarCharacter'),character:optionalString(j,'character'),rankDays:optionalInt(j,'rankDays'),rankMovement:optionalInt(j,'rankMovement'));
   final String uid,ign;
   final int rank,gold,silver,bronze,total;
   final double points;
+  final String? avatarCharacter,character;
+  final int? rankDays,rankMovement;
 }
 
 class HomeData {

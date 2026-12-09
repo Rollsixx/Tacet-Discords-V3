@@ -9,7 +9,9 @@ import {once} from 'node:events';
 import {fixture} from '../../src/lib/server/fixtures.mjs';
 import {validateSubmission} from '../../src/lib/server/validation.ts';
 import {submit} from '../../src/lib/server/submission-store.ts';
-import {moderate} from '../../src/lib/server/store.ts';
+import {moderate,scoringReadiness} from '../../src/lib/server/store.ts';
+import {eligibleMedalCharacters} from '../../src/lib/server/medal-eligibility.ts';
+import {HOME_FEATURED_ROTATION_MS} from '../../src/lib/server/home-featured.mjs';
 import {checkSafety,localHost,startFlutterStage} from '../../scripts/flutter-stage.mjs';
 
 const temp=await mkdtemp(join(tmpdir(),'tacet-guard-test-'));
@@ -56,6 +58,8 @@ try{
     const r=await db.execute({sql:'SELECT value FROM app_settings WHERE key=?',args:['medal-eligibility:'+character.name]});
     assert.equal(String(r.rows[0]?.value),String(!character.eligible));
   }finally{db.close();}
+  // Restore the original eligibility before creating deterministic Home fixtures.
+  assert.equal((await api('/api/admin/medal-eligibility',{method:'POST',headers:{...auth,Origin:stage.origin},body:JSON.stringify({character:character.name,eligible:character.eligible})})).status,200);
   console.log('PASS: real isolated APIs, public reads, authentication, invalid scanner/submission rejection, cross-origin protection, authorized isolated database mutation');
   // Seed a synthetic approved but unranked record using the real store.
   // This DB belongs to the temporary staging process; no production connection.
@@ -65,6 +69,21 @@ try{
     const result=await submit(validateSubmission(fixture()),fixtureDb);
     fixtureId=result.id;
     await moderate(fixtureId,'approved','CI test moderator','Explicit unranked synthetic API fixture',true,fixtureDb,true);
+    // Mirror the existing Home regression fixture: synthetic scores exercise
+    // the real ranking read path, not the damage engine or OCR accuracy.
+    for(let i=0;i<6;i++){
+      const input=fixture('88776655'+i);
+      input.character='Hiyuki';input.ign='Home Player '+i;
+      const saved=await submit(validateSubmission(input),fixtureDb);
+      await moderate(saved.id,'approved','QA','Explicit unranked synthetic Home fixture',true,fixtureDb,true);
+      await fixtureDb.execute({sql:'INSERT INTO calculation_results(submission_id,score,engine_version,data_version,reference_case_version,verified_at,policy_id,details) VALUES (?,?,?,?,?,?,?,?)',args:[saved.id,1000-i,scoringReadiness.engineVersion,scoringReadiness.dataVersion,'test',new Date().toISOString(),scoringReadiness.policyId,'{}']});
+    }
+    const selected=['Hiyuki','Aemeath','Chisa'];
+    const pool=await eligibleMedalCharacters(fixtureDb);
+    assert.ok(selected.every(name=>pool.includes(name)));
+    const now=Date.now();
+    const rotation={version:1,cycle:1,pool,played:selected,remaining:pool.filter(name=>!selected.includes(name)),featured:selected,startedAt:now,nextShuffleAt:now+HOME_FEATURED_ROTATION_MS};
+    await fixtureDb.execute({sql:"INSERT INTO app_settings(key,value,updated_at) VALUES('home_featured_rotation_v1',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",args:[JSON.stringify(rotation),new Date(now).toISOString()]});
   } finally { fixtureDb.close(); }
   const approvedStatus=await api('/api/public/submission-status/'+fixtureId);
   assert.equal(approvedStatus.status,200,'Approved unranked submission status must be available');
@@ -79,11 +98,25 @@ try{
   const [code]=await once(live,'exit');
   assert.equal(code,0,'Dart live API contract tests failed');
   console.log('PASS: Dart typed repositories against real isolated API, synthetic record, unranked score, staff authentication and pagination');
+  const homeContract=await api('/api/public/home');
+  assert.equal(homeContract.status,200);
+  const homeData=await homeContract.json();
+  assert.deepEqual(homeData.featured.map(r=>r.name),['Hiyuki','Aemeath','Chisa']);
+  assert.deepEqual(homeData.boards[0].players.map(p=>p.rank),[1,2,3,4,5]);
+  assert.equal(homeData.topPlayers.length,3);
+  assert.deepEqual(homeData.topPlayers.map(p=>p.points),[3,2,1]);
+  const searchContract=await api('/api/public/players?search=Test%20Rover');
+  assert.equal(searchContract.status,200);
+  const searchData=await searchContract.json();
+  assert.equal(searchData.players.length,1);
+  assert.equal(searchData.players[0].uid,'812345678');
+  console.log('PASS: actual Home ranking, medal and player-search payloads with synthetic fixtures');
   browser=await chromium.launch({headless:true});
   for(const {viewport,locale,path} of [
     {viewport:{width:1440,height:900},locale:'en-US',path:'/'},
     {viewport:{width:390,height:844},locale:'en-PH',path:'/profiles?search=Test%20Rover'},
     {viewport:{width:768,height:1024},locale:'en-US',path:'/hall-of-fame'},
+    {viewport:{width:390,height:844},locale:'en-PH',path:'/'},
   ]){
     // Chromium must expose valid BCP 47 language tags to Flutter's web engine.
     // Explicit per-context locales avoid inheriting non-browser POSIX locales.
@@ -128,8 +161,22 @@ try{
         assert.equal(message.text(),'TACET_STAGING_FRAME:ready','Flutter rendered a failed staging state');
         return message;
       });
+      const featureChecks=[];
+      if(path==='/'){
+        featureChecks.push(page.waitForEvent('console',{predicate:m=>m.text().startsWith('TACET_HOME_FRAME:'),timeout:90000}).then(m=>{
+          assert.equal(m.text(),'TACET_HOME_FRAME:3:5:3');
+        }));
+      }
+      if(path.startsWith('/profiles?')){
+        featureChecks.push(page.waitForEvent('console',{predicate:m=>m.text().startsWith('TACET_PLAYER_SEARCH_FRAME:'),timeout:90000}).then(m=>{
+          assert.equal(m.text(),'TACET_PLAYER_SEARCH_FRAME:1');
+        }));
+        featureChecks.push(page.waitForResponse(r=>new URL(r.url()).origin===stage.origin&&new URL(r.url()).pathname==='/api/public/players'&&new URL(r.url()).searchParams.get('search')==='Test Rover',{timeout:90000}).then(r=>{
+          assert.equal(r.status(),200);assert.equal(r.headers()['x-tacet-environment'],'isolated-local');
+        }));
+      }
       const [,response,homeResponse]=await Promise.race([Promise.all([
-        page.goto(stage.origin+path,{waitUntil:'domcontentloaded'}),responsePromise,homePromise,frameCheck,
+        page.goto(stage.origin+path,{waitUntil:'domcontentloaded'}),responsePromise,homePromise,frameCheck,...featureChecks,
       ]),startupError]);
       assert.equal(homeResponse.status(),200);
       assert.equal(homeResponse.headers()['x-tacet-environment'],'isolated-local');
@@ -150,7 +197,7 @@ try{
       await page.locator('flt-glass-pane').waitFor({state:'attached',timeout:15000});
       // Capture the actual compiled shell for visual review, not a design mock.
       await mkdir('flutter-stage-screenshots',{recursive:true});
-      await page.screenshot({path:'flutter-stage-screenshots/shell-'+viewport.width+'.png',timeout:15000});
+      await page.screenshot({path:'flutter-stage-screenshots/'+(path==='/'?'home-':'shell-')+viewport.width+'.png',timeout:15000});
       console.log('PASS: compiled Flutter Web health request at '+viewport.width+'px / '+locale+' / '+path+' (local resources only)');
     }catch(error){
       await mkdir('flutter-stage-diagnostics',{recursive:true});
