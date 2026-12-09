@@ -1,0 +1,57 @@
+name: Flutter migration — isolated backend checks
+
+on:
+  push:
+    branches: [development/flutter]
+    paths:
+      - '.github/workflows/flutter-isolated-backend.yml'
+      - 'scripts/flutter-recovery-check.mjs'
+      - 'src/**'
+      - 'migrations/**'
+      - 'tests/**'
+      - 'vendor/**'
+      - 'package*.json'
+      - 'vercel.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-isolated-backend
+  cancel-in-progress: true
+
+jobs:
+  isolated:
+    if: github.ref == 'refs/heads/development/flutter'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      TURSO_AUTH_TOKEN: ''
+      APP_ORIGIN: http://127.0.0.1:3100
+      MODERATOR_TOKEN: browser-test-only-token-00000000000000000000
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify recovery source and deployment guard
+        run: |
+          git cat-file -e 23348697c8e8c7eee5e57929647ced50a5dddb13^{commit}
+          git merge-base --is-ancestor 23348697c8e8c7eee5e57929647ced50a5dddb13 HEAD
+          node -e "if(require('./vercel.json').git.deploymentEnabled!==false)process.exit(1)"
+          test ! -e .env.local
+          printf 'TURSO_DATABASE_URL=file:%s/flutter-ci.db\nALLOW_LOCAL_DATABASE=true\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Rehearse isolated database recovery
+        run: node scripts/flutter-recovery-check.mjs
+      - name: Existing backend tests
+        run: npm test
+      - name: Browser runtime checks against isolated database
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:browser -- tests/browser/home.spec.ts tests/browser/responsive-leaderboard.spec.ts tests/browser/profiles.spec.ts
