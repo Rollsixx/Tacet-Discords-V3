@@ -33,10 +33,10 @@ export function localHost(host){
   const [a,b]=parts.map(Number);
   return a===10||(a===172&&b>=16&&b<=31)||(a===192&&b===168);
 }
-const allowedGet=new Set(['/api/health','/api/public/home','/api/public/players','/api/public/builds','/api/public/leaderboards','/api/public/game-catalog','/api/moderation','/api/admin/medal-eligibility','/api/hall-of-fame','/api/hall-of-fame/overlay']);
+const allowedGet=new Set(['/api/health','/api/public/home','/api/public/players','/api/public/builds','/api/public/leaderboards','/api/public/game-catalog','/api/moderation','/api/admin/medal-eligibility','/api/hall-of-fame','/api/hall-of-fame/overlay','/api/hall-of-fame/hero-banner']);
 const allowedPost=new Set(['/api/submissions','/api/scan/identities','/api/moderation','/api/admin/medal-eligibility']);
 function allowedApi(method,path){
-  if(method==='GET'||method==='HEAD')return allowedGet.has(path)||/^\/api\/public\/submission-status\/[a-f0-9-]{36}$/i.test(path)||/^\/api\/assets\/[a-zA-Z0-9_-]+$/.test(path);
+  if(method==='GET'||method==='HEAD')return allowedGet.has(path)||/^\/api\/hall-of-fame\/artwork\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path)||/^\/api\/public\/submission-status\/[a-f0-9-]{36}$/i.test(path)||/^\/api\/assets\/[a-zA-Z0-9_-]+$/.test(path);
   return method==='POST'&&allowedPost.has(path);
 }
 function json(res,status,value){

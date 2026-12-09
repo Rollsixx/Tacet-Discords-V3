@@ -1,7 +1,7 @@
 name: tacet_discords_dev
 description: Tacet Discords V3 isolated Flutter Web and Android client.
 publish_to: none
-version: 0.7.0-dev.1+7
+version: 0.8.0-dev.1+8
 environment:
   sdk: '>=3.13.0 <4.0.0'
 dependencies:
@@ -25,3 +25,7 @@ flutter:
     - assets/resonator-splash/
     - assets/stat-icons/
     - assets/weapons/
+    - assets/hologram-bosses/calamity/
+    - assets/hologram-bosses/phantom-pain/
+    - assets/hologram-bosses/sparring/
+    - assets/hologram-bosses/synchronization/

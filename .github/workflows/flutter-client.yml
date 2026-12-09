@@ -92,6 +92,18 @@ jobs:
           path: flutter_app/build/web/
           if-no-files-found: error
           retention-days: 14
+      - name: Verify legacy backend before milestone APK
+        if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[apk]')) || (github.event_name == 'workflow_dispatch' && inputs.build_apk)
+        env:
+          TURSO_AUTH_TOKEN: ''
+          APP_ORIGIN: http://127.0.0.1:3100
+          MODERATOR_TOKEN: browser-test-only-token-00000000000000000000
+        run: |
+          export TURSO_DATABASE_URL="file:$RUNNER_TEMP/flutter-milestone.db"
+          export ALLOW_LOCAL_DATABASE=true
+          node scripts/flutter-recovery-check.mjs
+          npm test
+          npm run test:browser -- tests/browser/home.spec.ts tests/browser/responsive-leaderboard.spec.ts tests/browser/profiles.spec.ts
       - name: Build milestone APK
         if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[apk]')) || (github.event_name == 'workflow_dispatch' && inputs.build_apk)
         working-directory: flutter_app

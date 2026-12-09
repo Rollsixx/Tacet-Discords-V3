@@ -86,6 +86,43 @@ try{
     const rotation={version:1,cycle:1,pool,played:selected,remaining:pool.filter(name=>!selected.includes(name)),featured:selected,startedAt:now,nextShuffleAt:now+HOME_FEATURED_ROTATION_MS};
     await fixtureDb.execute({sql:"INSERT INTO app_settings(key,value,updated_at) VALUES('home_featured_rotation_v1',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",args:[JSON.stringify(rotation),new Date(now).toISOString()]});
   } finally { fixtureDb.close(); }
+  // Hall of Fame fixtures only in the migrated, disposable staging database.
+  const hofDb=createClient({url:'file:'+stage.dbPath});
+  try{
+    const now=new Date().toISOString();
+    const exec=(sql,args=[])=>hofDb.execute({sql,args});
+    for(const [id,name,icon] of [['qa-a','QA Champion','Hiyuki'],['qa-b','QA Challenger','Aemeath'],['qa-c','QA Third','Chisa']]){
+      await exec('INSERT INTO hof_participants(id,display_name,resonator_icon,created_at,updated_at) VALUES(?,?,?,?,?)',[id,name,icon,now,now]);
+    }
+    for(const [slug,title,status,medals] of [['qa-live','QA Live Tournament','in_progress',0],['qa-final','QA Final Tournament','finalized',1],['qa-private','QA Unpublished Tournament','draft',0]]){
+      await exec("INSERT INTO hof_tournaments(slug,title,boss,format,status,capacity_max,roster_published,bracket_published,medals_published,created_at,updated_at,event_date,artwork_data_url) VALUES(?,?,'Crownless','single_elimination',?,8,1,1,?,?,?,?,?)",[slug,title,status,medals,now,now,'2026-01-01','data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jS2sAAAAASUVORK5CYII=']);
+      for(const id of ['qa-a','qa-b','qa-c'])await exec("INSERT INTO hof_roster(tournament_slug,participant_id,state,published,updated_at) VALUES(?,?,'confirmed',1,?)",[slug,id,now]);
+    }
+    for(const [kind,id] of [['gold','qa-a'],['silver','qa-b'],['bronze','qa-c']])await exec("INSERT INTO hof_medals(tournament_slug,medal,participant_id,published) VALUES('qa-final',?,?,1)",[kind,id]);
+    await exec("INSERT INTO hof_matches(id,tournament_slug,round_number,round_label,match_order,participant_a,participant_b,state,phase_state,match_boss,updated_at) VALUES('qa-match','qa-live',1,'Semifinal',1,'qa-a','qa-b','in_progress','live','Crownless',?)",[now]);
+    await exec("INSERT INTO hof_matches(id,tournament_slug,round_number,round_label,match_order,participant_a,participant_b,state,phase_state,winner_id,outcome,outcome_published,updated_at) VALUES('qa-hidden','qa-live',2,'Final',1,'qa-a','qa-c','pending_publication','complete','qa-a','secret outcome',0,?)",[now]);
+    await exec("INSERT INTO hof_match_dependencies(match_id,depends_on_match_id,dependency_type,target_slot) VALUES('qa-hidden','qa-match','winner','a')");
+    for(const [step,slot,action,resonator] of [[1,'a','pick','Hiyuki'],[2,'b','ban','Chisa']])await exec("INSERT INTO hof_draft_steps(match_id,step_number,actor_slot,action,resonator,created_by,created_at) VALUES('qa-match',?,?,?,?,?,?)",[step,slot,action,resonator,'qa',now]);
+    await exec("INSERT INTO hof_announcements(id,tournament_slug,category,title,body,published,updated_at) VALUES('qa-note','qa-live','general','QA announcement','Published test notice',1,?)",[now]);
+    await exec("INSERT INTO app_settings(key,value,updated_at) VALUES('feature:hof-public-match-view','true',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",[now]);
+  }finally{hofDb.close();}
+  const hofGet=async path=>{const r=await api(path);assert.equal(r.status,200,path);assert.equal(r.headers.get('x-tacet-environment'),'isolated-local');return r.json();};
+  const hof=await hofGet('/api/hall-of-fame?section=hologram');
+  assert.equal(hof.current.slug,'qa-live');assert.equal(hof.medalists.length,1);assert.equal(hof.medalists[0].medals.length,3);assert.equal(hof.participants.total,3);
+  const event=(await hofGet('/api/hall-of-fame?section=event&slug=qa-live&includeBracket=1')).event;
+  assert.equal(event.matches.length,2);assert.equal(event.matches[0].draftSteps.length,2);assert.equal(event.matches[1].winner,null);assert.equal(event.matches[1].outcome,'');assert.equal(event.matches[1].dependencies[0].dependsOnMatchId,'qa-match');
+  assert.equal((await hofGet('/api/hall-of-fame?section=event&slug=qa-private')).event,null);
+  assert.equal((await hofGet('/api/hall-of-fame?section=event&slug=qa-live&tab=participants')).event.roster.length,3);
+  assert.equal((await hofGet('/api/hall-of-fame?section=event&slug=qa-live&tab=announcements')).event.announcements.length,1);
+  assert.equal((await hofGet('/api/hall-of-fame?section=archive&year=2026&boss=Crownless')).items.length,1);
+  assert.equal((await hofGet('/api/hall-of-fame?section=participant&id=qa-a')).participant.history.length,2);
+  const broadcast=await hofGet('/api/hall-of-fame/overlay?slug=qa-live');
+  assert.equal(broadcast.scene,'match');assert.equal(broadcast.draft.length,2);assert.equal(broadcast.matches[1].winnerId,null);
+  assert.equal((await api('/api/hall-of-fame/overlay?slug=qa-private')).status,404);
+  assert.equal((await api('/api/hall-of-fame/artwork/qa-live')).status,200);
+  assert.equal((await api('/api/hall-of-fame/artwork/qa-private')).status,404);
+  assert.equal((await api('/api/hall-of-fame/admin')).status,403);
+  console.log('PASS: published tournament, medals, participant history, bracket dependencies, hidden result, draft and overlay contracts');
   const approvedStatus=await api('/api/public/submission-status/'+fixtureId);
   assert.equal(approvedStatus.status,200,'Approved unranked submission status must be available');
   assert.deepEqual(await approvedStatus.json(),{status:'approved',rankReady:false});
@@ -156,7 +193,8 @@ try{
   for(const {viewport,locale,path} of [
     {viewport:{width:1440,height:900},locale:'en-US',path:'/'},
     {viewport:{width:390,height:844},locale:'en-PH',path:'/profiles?search=Test%20Rover'},
-    {viewport:{width:768,height:1024},locale:'en-US',path:'/hall-of-fame'},
+    {viewport:{width:768,height:1024},locale:'en-US',path:'/hall-of-fame?tab=hologram'},
+    {viewport:{width:390,height:844},locale:'en-PH',path:'/hall-of-fame?tab=hologram&view=event&slug=qa-live&detail=matches'},
     {viewport:{width:390,height:844},locale:'en-PH',path:'/'},
     {viewport:{width:1440,height:900},locale:'en-US',path:'/profiles?uid=887766550&build='+rankedId},
     {viewport:{width:390,height:844},locale:'en-PH',path:'/profiles?build='+fixtureId},
@@ -243,6 +281,11 @@ try{
           assert.equal(r.status(),200);assert.equal(r.headers()['x-tacet-environment'],'isolated-local');
         }));
       }
+      if(path.startsWith('/hall-of-fame?')){
+        const expected=path.includes('view=event')?'TACET_HOF_FRAME:event:2:0':'TACET_HOF_FRAME:hologram:1:3';
+        featureChecks.push(page.waitForEvent('console',{predicate:m=>m.text().startsWith('TACET_HOF_FRAME:'),timeout:90000}).then(m=>assert.equal(m.text(),expected)));
+        featureChecks.push(page.waitForResponse(r=>new URL(r.url()).origin===stage.origin&&new URL(r.url()).pathname==='/api/hall-of-fame',{timeout:90000}).then(r=>assert.equal(r.status(),200)));
+      }
       const [,response,homeResponse]=await Promise.race([Promise.all([
         page.goto(stage.origin+path,{waitUntil:'domcontentloaded'}),responsePromise,homePromise,frameCheck,...featureChecks,
       ]),startupError]);
@@ -265,13 +308,27 @@ try{
       await page.locator('flt-glass-pane').waitFor({state:'attached',timeout:15000});
       // Capture the actual compiled shell for visual review, not a design mock.
       await mkdir('flutter-stage-screenshots',{recursive:true});
-      await page.screenshot({path:'flutter-stage-screenshots/'+(path==='/'?'home-':path.includes('build=')?'profile-detail-':path.startsWith('/leaderboards?')?(path.includes('search=')?'leaderboard-search-':'leaderboard-'):'shell-')+viewport.width+'.png',timeout:15000});
+      await page.screenshot({path:'flutter-stage-screenshots/'+(path.startsWith('/hall-of-fame?')?'hof-':path==='/'?'home-':path.includes('build=')?'profile-detail-':path.startsWith('/leaderboards?')?(path.includes('search=')?'leaderboard-search-':'leaderboard-'):'shell-')+viewport.width+'.png',timeout:15000});
       console.log('PASS: compiled Flutter Web health request at '+viewport.width+'px / '+locale+' / '+path+' (local resources only)');
     }catch(error){
       await mkdir('flutter-stage-diagnostics',{recursive:true});
       await writeFile('flutter-stage-diagnostics/browser-'+viewport.width+'.log',diagnostics.join('\n')+'\n'+String(error));
       await page.screenshot({path:'flutter-stage-diagnostics/browser-'+viewport.width+'.png',timeout:5000}).catch(()=>{});
       throw error;
+    }finally{await page.close();}
+  }
+  // Standalone overlay intentionally has no application shell health probe.
+  for(const layout of ['landscape','vertical']){
+    const page=await browser.newPage({viewport:layout==='landscape'?{width:1440,height:900}:{width:390,height:844},locale:'en-US',serviceWorkers:'block'});
+    try{
+      await page.route('**/*',route=>new URL(route.request().url()).origin===stage.origin||['data:','blob:','about:'].includes(new URL(route.request().url()).protocol)?route.continue():route.abort());
+      const frame=page.waitForEvent('console',{predicate:m=>m.text().startsWith('TACET_HOF_OVERLAY_FRAME:'),timeout:90000});
+      const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/hall-of-fame/overlay',{timeout:90000});
+      const [,message,result]=await Promise.all([page.goto(stage.origin+'/hall-of-fame/overlay?slug=qa-live&layout='+layout),frame,response]);
+      assert.equal(message.text(),'TACET_HOF_OVERLAY_FRAME:match:2:2');
+      assert.equal(result.status(),200);assert.equal(result.headers()['x-tacet-environment'],'isolated-local');
+      await page.screenshot({path:'flutter-stage-screenshots/hof-overlay-'+layout+'.png'});
+      console.log('PASS: Hall of Fame standalone '+layout+' overlay');
     }finally{await page.close();}
   }
 }finally{await browser?.close();await stage.close();}

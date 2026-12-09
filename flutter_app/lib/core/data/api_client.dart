@@ -87,7 +87,7 @@ class ApiClient {
   static const _public = {
     '/api/public/home', '/api/public/players', '/api/public/builds',
     '/api/public/leaderboards', '/api/public/game-catalog',
-    '/api/hall-of-fame',
+    '/api/hall-of-fame', '/api/hall-of-fame/overlay',
   };
   static const _cacheLimit = 64;
 
@@ -195,7 +195,19 @@ class ApiClient {
     return bytes;
   }
 
-  Future<Uint8List> _request(Uri uri, String? token, CancelToken? cancel,{bool image=false}) async {
+  Future<Uint8List> tournamentArtwork({String? slug,CancelToken? cancel}) async {
+    if(slug!=null&&(slug.length>80||!RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$').hasMatch(slug))) {
+      throw const ApiException(ApiFailure.invalidRequest);
+    }
+    cancel?.check();
+    final path=slug==null?'/api/hall-of-fame/hero-banner':'/api/hall-of-fame/artwork/$slug';
+    final bytes=await _request(origin.replace(path:path),null,cancel,image:true,tournamentImage:true);
+    _checkOpen();
+    cancel?.check();
+    return bytes;
+  }
+
+  Future<Uint8List> _request(Uri uri, String? token, CancelToken? cancel,{bool image=false,bool tournamentImage=false}) async {
     _checkOpen();
     final client = _client ??= _factory();
     final stop = Completer<Uint8List>();
@@ -212,7 +224,7 @@ class ApiClient {
     Future<Uint8List> send() async {
       final request = http.AbortableRequest('GET', uri, abortTrigger: abort.future)
         ..followRedirects = false;
-      request.headers['Accept'] = image?'image/png':'application/json';
+      request.headers['Accept'] = tournamentImage?'image/png, image/jpeg, image/webp':image?'image/png':'application/json';
       if (token != null) request.headers['Authorization'] = 'Bearer $token';
       final response = await client.send(request);
       if (response.headers['x-tacet-environment'] != 'isolated-local' ||
@@ -232,12 +244,13 @@ class ApiClient {
         };
         throw ApiException(kind, status: status);
       }
-      if (!(response.headers['content-type'] ?? '').toLowerCase().startsWith(image?'image/png':'application/json')) {
+      final mime=(response.headers['content-type']??'').split(';').first.trim().toLowerCase();
+      if (!(tournamentImage?const {'image/png','image/jpeg','image/webp'}.contains(mime):mime==(image?'image/png':'application/json'))) {
         throw const ApiException(ApiFailure.invalidResponse);
       }
       final bytes = <int>[];
       await for (final chunk in response.stream) {
-        if (bytes.length + chunk.length > (image?2:8) * 1024 * 1024) {
+        if (bytes.length + chunk.length > (tournamentImage?8:image?2:8) * 1024 * 1024) {
           throw const ApiException(ApiFailure.invalidResponse);
         }
         bytes.addAll(chunk);

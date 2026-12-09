@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tacet_discords_dev/core/data/api_client.dart';
+import 'package:tacet_discords_dev/core/data/hof_repository.dart';
 import 'package:tacet_discords_dev/core/data/repositories.dart';
 import 'package:tacet_discords_dev/core/data/staff_session.dart';
 
@@ -62,6 +63,20 @@ void main() {
     final byName=await repo.leaderboard(character:'Hiyuki',search:'Home Player 20');
     expect(byName.builds.single.uid,'887766570');
     expect(byName.builds.single.rank,21);
+    final hof=HofRepository(api);
+    final overview=await hof.overview('hologram',CancelToken(),true);
+    expect(overview.current?.slug,'qa-live');
+    expect(overview.medalists.single.medals.length,3);
+    expect(overview.participants?.total,3);
+    final event=await hof.event('qa-live','matches',CancelToken(),true);
+    expect(event.matches.length,2);
+    expect(event.matches.first.draft.length,2);
+    expect(event.matches.last.winnerId,isNull);
+    expect(event.matches.last.dependencies.single.source,'qa-match');
+    expect((await hof.overlay('qa-live',CancelToken())).draft.length,2);
+    expect((await hof.archive(CancelToken(),true,year:'2026',boss:'Crownless')).items.single.slug,'qa-final');
+    expect((await hof.participant('qa-a',CancelToken(),true)).history.length,2);
+    expect((await api.tournamentArtwork(slug:'qa-live')).take(8),[137,80,78,71,13,10,26,10]);
     final leaderboard=await repo.leaderboard(character:'Jinhsi');
     expect(leaderboard.page,1);
     expect(leaderboard.scoring.enabled,isTrue);
