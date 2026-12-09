@@ -57,7 +57,7 @@ jobs:
           flutter test
       - name: Build Flutter Web
         working-directory: flutter_app
-        run: flutter build web --release
+        run: flutter build web --release --no-web-resources-cdn --pwa-strategy=none
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
@@ -70,6 +70,14 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Verify Flutter Web and actual isolated APIs
         run: node tests/flutter-stage/smoke.mjs
+      - name: Upload browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: flutter-stage-browser-diagnostics
+          path: flutter-stage-diagnostics/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload Web build (not deployed)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

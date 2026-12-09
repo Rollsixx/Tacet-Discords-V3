@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile,rm,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {chromium} from '@playwright/test';
@@ -53,15 +53,35 @@ try{
   console.log('PASS: real isolated APIs, public reads, authentication, invalid scanner/submission rejection, cross-origin protection, authorized isolated database mutation');
   browser=await chromium.launch({headless:true});
   for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
-    const page=await browser.newPage({viewport});
+    const page=await browser.newPage({viewport,serviceWorkers:'block'});
+    const diagnostics=[];
+    const record=(kind,message)=>{const line=kind+': '+message;diagnostics.push(line);console.log(line);};
+    page.on('console',m=>record('console/'+m.type(),m.text()));
+    page.on('pageerror',e=>record('pageerror',e.stack||e.message));
+    page.on('requestfailed',r=>record('requestfailed',r.url()+' '+r.failure()?.errorText));
+    page.on('response',r=>{if(r.status()>=400)record('HTTP '+r.status(),r.url());});
+    await page.route('**/*',async route=>{
+      const url=new URL(route.request().url());
+      if(url.origin===stage.origin||['data:','blob:','about:'].includes(url.protocol)){
+        await route.continue();return;
+      }
+      record('external resource blocked',url.href);
+      await route.abort('blockedbyclient');
+    });
     try{
       const responsePromise=page.waitForResponse(r=>r.url()===stage.origin+'/api/health',{timeout:90000});
-      await page.goto(stage.origin,{waitUntil:'domcontentloaded'});
-      const response=await responsePromise;
+      // Await navigation and the actual Flutter request together, so a rejected
+      // response waiter cannot become an unhandled promise on navigation errors.
+      const [,response]=await Promise.all([page.goto(stage.origin,{waitUntil:'domcontentloaded'}),responsePromise]);
       assert.equal(response.status(),200);
       assert.equal(response.headers()['x-tacet-environment'],'isolated-local');
       assert.equal((await response.json()).database,'ready');
-      console.log('PASS: compiled Flutter Web health request at '+viewport.width+'px');
+      console.log('PASS: compiled Flutter Web health request at '+viewport.width+'px (local resources only)');
+    }catch(error){
+      await mkdir('flutter-stage-diagnostics',{recursive:true});
+      await writeFile('flutter-stage-diagnostics/browser-'+viewport.width+'.log',diagnostics.join('\n')+'\n'+String(error));
+      await page.screenshot({path:'flutter-stage-diagnostics/browser-'+viewport.width+'.png',timeout:5000}).catch(()=>{});
+      throw error;
     }finally{await page.close();}
   }
 }finally{await browser?.close();await stage.close();}

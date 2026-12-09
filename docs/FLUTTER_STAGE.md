@@ -7,7 +7,7 @@ Node 24, Flutter 3.47.1, Bash for platform generation, no production credentials
 1. npm ci
 2. npm run build
 3. bash scripts/bootstrap-flutter-platforms.sh
-4. cd flutter_app && flutter pub get && flutter build web --release
+4. cd flutter_app && flutter pub get && flutter build web --release --no-web-resources-cdn --pwa-strategy=none
 5. From repository root: node scripts/flutter-stage.mjs
 6. Open http://127.0.0.1:3210; the web app should report Staging database ready.
 
@@ -19,3 +19,6 @@ Default loopback only. For future LAN testing on a trusted private network, set 
 Flutter workflow analyzes and tests the client, builds web, builds existing backend with Node 24, and runs tests/flutter-stage/smoke.mjs using actual APIs and Chromium. It verifies environment guards, migrated DB, public routes, unauthorized moderation, rejected malformed scanner/submission requests, cross-origin denial, and an authorized medal-eligibility change persisted only to temporary DB. Browser smoke observes the real compiled Flutter Web health request at mobile/desktop sizes. Does not claim full OCR/scoring parity or manual Android connectivity. APK step remains conditional on milestone marker or explicit approved dispatch; this commit does not request one.
 
 Permanent cloud staging is not provisioned; local and CI staging are implemented. An approved reachable isolated host is needed for manual phone testing without the laptop running a backend. Existing legacy production deployment and Git main are unchanged. Permanent protected recovery tag/approval controls and production-provider backup rehearsal remain pending.
+
+## Phase 02 verification correction
+Run 48326786142 passed Flutter analysis, widget tests, web compilation and the real isolated API/database checks, but the headless browser never sent the expected health request within 90 seconds. The exact browser startup cause was not captured in that run. Flutter defaults to CDN-hosted web resources, so the staging web build now packages renderer resources locally and disables the service worker. Browser tests explicitly block external HTTP resources, report console/page/network errors, and save screenshots/logs on failure. The real backend connectivity assertion remains mandatory. No APK or deployment is requested. The correction is pending CI confirmation.
