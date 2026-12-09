@@ -23,6 +23,12 @@ manifest = app / 'android/app/src/main/AndroidManifest.xml'
 text = manifest.read_text()
 text = text.replace('android:label="tacet_discords_dev"', 'android:label="Tacet Discords Dev"')
 manifest.write_text(text)
+# HTTP loopback/LAN is deliberately available only to debug development runners.
+debug = app / 'android/app/src/debug/AndroidManifest.xml'
+text = debug.read_text()
+if 'android:usesCleartextTraffic' not in text:
+    text = text.replace('</manifest>', '    <application android:usesCleartextTraffic="true" />\n</manifest>')
+debug.write_text(text)
 index = app / 'web/index.html'
 text = index.read_text().replace('<title>tacet_discords_dev</title>', '<title>Tacet Discords Dev</title>')
 index.write_text(text)

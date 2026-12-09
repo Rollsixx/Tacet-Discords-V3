@@ -6,6 +6,11 @@ on:
     paths:
       - 'flutter_app/**'
       - 'scripts/bootstrap-flutter-platforms.sh'
+      - 'scripts/flutter-stage*.mjs'
+      - 'tests/flutter-stage/**'
+      - 'src/**'
+      - 'migrations/**'
+      - 'package*.json'
       - '.github/workflows/flutter-client.yml'
   workflow_dispatch:
     inputs:
@@ -25,7 +30,7 @@ jobs:
   build:
     if: github.ref == 'refs/heads/development/flutter'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       FLUTTER_VERSION: '3.47.1'
       CI: 'true'
@@ -53,6 +58,18 @@ jobs:
       - name: Build Flutter Web
         working-directory: flutter_app
         run: flutter build web --release
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: npm
+      - name: Prepare isolated backend
+        run: |
+          node scripts/flutter-stage.mjs --check
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Verify Flutter Web and actual isolated APIs
+        run: node tests/flutter-stage/smoke.mjs
       - name: Upload Web build (not deployed)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'core/build_environment.dart';
+import 'core/stage_api.dart';
 
 class TacetDiscordsApp extends StatelessWidget {
   const TacetDiscordsApp({super.key});
@@ -23,8 +25,51 @@ class TacetDiscordsApp extends StatelessWidget {
   }
 }
 
-class InitializationScreen extends StatelessWidget {
+class InitializationScreen extends StatefulWidget {
   const InitializationScreen({super.key});
+
+  @override
+  State<InitializationScreen> createState() => _InitializationScreenState();
+}
+
+class _InitializationScreenState extends State<InitializationScreen> {
+  final _origin = BuildEnvironment.origin;
+  http.Client? _client;
+  String _status = 'Backend disconnected';
+  bool _checking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_origin != null) _check();
+  }
+
+  Future<void> _check() async {
+    if (_origin == null || _checking) return;
+    setState(() { _checking = true; _status = 'Checking isolated backend…'; });
+    final client = http.Client();
+    _client = client;
+    var ready = false;
+    try {
+      ready = await StageApi(origin: _origin, client: client).health();
+    } catch (_) {
+      // Deliberately do not fall back to any other endpoint.
+    } finally {
+      client.close();
+      _client = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _checking = false;
+      _status = ready ? 'Staging database ready' : 'Isolated backend unavailable';
+    });
+  }
+
+  @override
+  void dispose() {
+    _client?.close();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,49 +85,36 @@ class InitializationScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'TACET DISCORDS / V3',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      letterSpacing: 2,
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
+                  Text('TACET DISCORDS / V3', style: theme.textTheme.labelLarge?.copyWith(
+                    letterSpacing: 2, color: theme.colorScheme.primary,
+                  )),
                   const SizedBox(height: 24),
                   const Icon(Icons.developer_mode, size: 48),
                   const SizedBox(height: 16),
-                  Text(
-                    'Flutter foundation',
-                    style: theme.textTheme.headlineMedium,
-                  ),
+                  Text('Flutter foundation', style: theme.textTheme.headlineMedium),
                   const SizedBox(height: 12),
-                  Text(
-                    BuildEnvironment.milestone,
-                    style: theme.textTheme.titleMedium,
-                  ),
+                  Text(BuildEnvironment.milestone, style: theme.textTheme.titleMedium),
                   const SizedBox(height: 20),
-                  const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Development build'),
-                          SizedBox(height: 8),
-                          Text('Backend disconnected'),
-                          SizedBox(height: 8),
-                          Text(
-                            'This installation test does not scan or submit '
-                            'builds, access production data, or contact Vercel.',
-                          ),
+                  Card(child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Development build'),
+                        const SizedBox(height: 8),
+                        Text(_status),
+                        const SizedBox(height: 8),
+                        const Text('Local test environment only. No production access, scanning or submissions from this client yet.'),
+                        if (_origin != null) ...[
+                          const SizedBox(height: 12),
+                          Text(_origin.toString()),
+                          TextButton(onPressed: _checking ? null : _check, child: const Text('Retry connection')),
                         ],
-                      ),
+                      ],
                     ),
-                  ),
+                  )),
                   const SizedBox(height: 16),
-                  Text(
-                    'Web and Android • Shared Flutter codebase',
-                    style: theme.textTheme.bodySmall,
-                  ),
+                  Text('Web and Android • Shared Flutter codebase', style: theme.textTheme.bodySmall),
                 ],
               ),
             ),
