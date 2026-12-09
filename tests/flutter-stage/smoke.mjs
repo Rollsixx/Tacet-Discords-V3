@@ -95,8 +95,17 @@ try{
       assert.equal(response.status(),200);
       assert.equal(response.headers()['x-tacet-environment'],'isolated-local');
       assert.equal((await response.json()).database,'ready');
-      assert.equal(new URL(page.url()).pathname,new URL(path,stage.origin).pathname);
-      assert.equal(new URL(page.url()).search,new URL(path,stage.origin).search);
+      const actualUrl=new URL(page.url());
+      const expectedUrl=new URL(path,stage.origin);
+      assert.equal(actualUrl.origin,expectedUrl.origin);
+      assert.equal(actualUrl.pathname,expectedUrl.pathname);
+      assert.equal(actualUrl.hash,expectedUrl.hash);
+      // GoRouter may canonicalize a space from %20 to +. Compare decoded
+      // key/value pairs, retaining duplicate parameters and their value order.
+      actualUrl.searchParams.sort();
+      expectedUrl.searchParams.sort();
+      assert.deepEqual([...actualUrl.searchParams],[...expectedUrl.searchParams]);
+      record('route verified',actualUrl.pathname+'?'+actualUrl.searchParams.toString());
       await page.locator('flt-glass-pane').waitFor({state:'attached',timeout:15000});
       // Capture the actual compiled shell for visual review, not a design mock.
       await mkdir('flutter-stage-screenshots',{recursive:true});
