@@ -230,7 +230,7 @@ test('leaderboard rank remains global when searching and ties use stable build I
  }finally{db.close();}
 });
 
-test('Home returns only Top 5 current verified players for the latest supported releases',async()=>{
+test('Home returns only Top 5 current verified players for the persisted featured rotation',async()=>{
  const {homeRankings,listLeaderboard}=await import('./store.ts');
  const db=createClient({url:'file::memory:'});
  try{
@@ -241,8 +241,16 @@ test('Home returns only Top 5 current verified players for the latest supported 
    if(i!==7)await moderate(saved.id,'approved','QA','',i!==6,db);
    await db.execute({sql:'INSERT INTO calculation_results(submission_id,score,engine_version,data_version,reference_case_version,verified_at,policy_id,details) VALUES (?,?,?,?,?,?,?,?)',args:[saved.id,1000-i,scoringReadiness.engineVersion,scoringReadiness.dataVersion,'test',new Date().toISOString(),scoringReadiness.policyId,'{}']});
   }
+  const {eligibleMedalCharacters}=await import('./medal-eligibility.ts');
+  const {HOME_FEATURED_ROTATION_MS}=await import('./home-featured.mjs');
+  const selected=['Hiyuki','Aemeath','Chisa'];
+  const pool=await eligibleMedalCharacters(db);
+  assert.ok(selected.every(name=>pool.includes(name)));
+  const now=Date.now();
+  const rotation={version:1,cycle:1,pool,played:selected,remaining:pool.filter(name=>!selected.includes(name)),featured:selected,startedAt:now,nextShuffleAt:now+HOME_FEATURED_ROTATION_MS};
+  await db.execute({sql:"INSERT INTO app_settings(key,value,updated_at) VALUES('home_featured_rotation_v1',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",args:[JSON.stringify(rotation),new Date(now).toISOString()]});
   const home=await homeRankings(db);
-  assert.deepEqual(home.boards.map(b=>b.character),['Hiyuki','Aemeath','Chisa']);
+  assert.deepEqual(home.boards.map(b=>b.character),selected);
   const board=home.boards[0];
   assert.deepEqual(board.players.map(p=>p.rank),[1,2,3,4,5]);
   assert.deepEqual(board.players.map(p=>p.id),(await listLeaderboard({character:'Hiyuki'},db)).builds.slice(0,5).map(p=>p.id));

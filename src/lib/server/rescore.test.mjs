@@ -19,11 +19,11 @@ test('retained server evidence upgrades atomically and rescore is idempotent',as
   await db.execute({sql:"UPDATE submissions SET character='Carlotta',data=? WHERE id=?",args:[JSON.stringify(data),saved.id]});
   await moderate(saved.id,'approved','QA','',true,db);
   assert.equal((await listLeaderboard({},db)).builds.length,0);
-  assert.deepEqual(await rescoreStoredBuilds(db),{updated:1,skipped:0,failed:0,awaitingRotationRecords:[],failedRecords:[]});
+  assert.deepEqual(await rescoreStoredBuilds(db),{updated:1,skipped:0,skippedReasons:{},failed:0,awaitingRotationRecords:[],failedRecords:[]});
   assert.ok(Math.abs((await listLeaderboard({},db)).builds[0].score-golden.score)<1e-6);
   const calculation=(await db.execute('SELECT engine_version,policy_id FROM calculation_results')).rows[0];
   assert.equal(calculation.engine_version,ENGINE_VERSION);assert.equal(calculation.policy_id,POLICY_VERSION);
-  assert.deepEqual(await rescoreStoredBuilds(db),{updated:0,skipped:1,failed:0,awaitingRotationRecords:[],failedRecords:[]});
+  assert.deepEqual(await rescoreStoredBuilds(db),{updated:0,skipped:0,skippedReasons:{already_current:true},failed:0,awaitingRotationRecords:[],failedRecords:[],unchanged:true});
   assert.equal(Number((await db.execute("SELECT COUNT(*) AS n FROM build_events WHERE action='rescore'")).rows[0].n),1);
  }finally{db.close();}
 });
