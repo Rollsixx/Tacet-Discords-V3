@@ -12,3 +12,6 @@ Source baseline 23348697c8e8c7eee5e57929647ced50a5dddb13, inspected src/app/glob
 
 ## Acceptance
 CI analysis, responsive widget tests, navigation/search/deep-link/overlay/error state tests, compiled Web, original backend integration, desktop/tablet/mobile staging health and screenshot artifact. No APK or deployment. Physical Android navigation testing deferred until Phase 08. Shell visual review, accessibility testing beyond the included semantics/keyboard-capable Material controls, actual feature data and legal text migration remain pending.
+
+## Phase 03 responsive correction
+Run 48332884778 passed static analysis and 12 tests but reported horizontal RenderFlex overflow at 320px (72px), 390px (2.2px) and a 390px profile deep link (2.2px). The shared header previously put an unconstrained brand and version badge in one horizontal row. The corrected phone header constrains the brand to the viewport; the brand label can wrap or ellipsize under unusual font metrics. The version badge is hidden at widths <=900px, matching original CSS. Tests keep all existing overflow checks, assert the brand bounds and badge visibility, and add 600px/1024px breakpoint coverage. The specific RenderFlex source is inferred from the shared layout and overflow sizes; correction requires CI verification. No APK/deployment or backend modification.

@@ -55,10 +55,17 @@ class _Brand extends StatelessWidget {
           errorBuilder: (context, error, stackTrace) => const Icon(Icons.graphic_eq, color: TacetTokens.accent)),
       ),
       const SizedBox(width: 10),
-      const Text.rich(TextSpan(
-        text: 'TACET', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 1.1),
-        children: [TextSpan(text: 'DISCORDS', style: TextStyle(color: TacetTokens.accent))],
-      )),
+      const Flexible(
+        child: Text.rich(
+          TextSpan(
+            text: 'TACET', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 1.1),
+            children: [TextSpan(text: 'DISCORDS', style: TextStyle(color: TacetTokens.accent))],
+          ),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          semanticsLabel: 'Tacet Discords',
+        ),
+      ),
     ]),
   );
 }
@@ -92,7 +99,19 @@ class _Header extends StatelessWidget {
           child: desktop ? Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             const _Brand(), Flexible(child: nav), version,
           ]) : Column(children: [
-            const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [_Brand(), version]),
+            // The original site hides its version badge at widths <= 900px.
+            // A constrained brand prevents narrow screens or wider fonts from
+            // forcing the header row beyond its available width.
+            if (phone)
+              const Align(alignment: Alignment.centerLeft, child: _Brand())
+            else
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                const Flexible(child: _Brand()),
+                if (MediaQuery.sizeOf(context).width > 900) ...[
+                  const SizedBox(width: 8),
+                  const Flexible(child: version),
+                ],
+              ]),
             if (!phone) ...[const SizedBox(height: 8), nav],
           ]),
         ),

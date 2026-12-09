@@ -20,12 +20,17 @@ void main() {
     expect(TacetTokens.accent.toARGB32(), 0xff76e4df);
     expect(TacetTokens.background.toARGB32(), 0xff090b0f);
   });
-  for (final size in [const Size(320, 640), const Size(390, 844), const Size(768, 1024), const Size(1440, 900)]) {
+  for (final size in [const Size(320, 640), const Size(390, 844), const Size(600, 900), const Size(768, 1024), const Size(1024, 768), const Size(1440, 900)]) {
     testWidgets('responsive shell at ${size.width} logical pixels', (tester) async {
       setViewport(tester, size);
       await tester.pumpWidget(const TacetDiscordsApp(initialLocation: '/'));
       await tester.pumpAndSettle();
       expect(find.text('Backend disconnected'), findsOneWidget);
+      final brand = find.byKey(const ValueKey('brand-home'));
+      expect(brand, findsOneWidget);
+      expect(tester.getRect(brand).left, greaterThanOrEqualTo(0));
+      expect(tester.getRect(brand).right, lessThanOrEqualTo(size.width));
+      expect(find.text('V3 / BETA'), size.width > 900 ? findsOneWidget : findsNothing);
       expect(find.byKey(const ValueKey('home-search')), findsOneWidget);
       expect(find.byKey(const ValueKey('nav-/leaderboards')), findsOneWidget);
       expect(find.byKey(const ValueKey('mobile-navigation')), size.width < 600 ? findsOneWidget : findsNothing);
@@ -39,6 +44,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('nav-/')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('home-search')), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   }
   testWidgets('deep link preserves query context', (tester) async {
