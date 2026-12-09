@@ -3,29 +3,6 @@
   "buildCommand": "npm run build",
   "ignoreCommand": "node scripts/ignore-docs-only-build.mjs",
   "git": {
-    "deploymentEnabled": {
-      "development/mobile-layout-regression-checks": false,
-      "development/verified-uid-auto-publish": false,
-      "development/build-replacement-and-correction-retention": false,
-      "development/corrected-roll-revalidation": false,
-      "development/sigrika-correction-revalidation": false,
-      "development/effective-correction-snapshot": false,
-      "development/revalidate-saved-echo-correction": false,
-      "development/fix-correction-revalidation-v2": false,
-      "development/include-verified-baseline-builds": false,
-      "development/leaderboard-roster-expansion": false,
-      "development/leaderboard-roster-build-fix": false,
-      "development/iuno-header-ocr-fix": false,
-      "development/leaderboard-avatar-stat-groups": false,
-      "development/import-resonator-names-and-patch-dropdowns": false,
-      "development/leaderboard-profile-filters-auto-approval": false,
-      "development/verified-auto-approval-profile-avatar": false,
-      "development/fix-profile-avatar-endpoint-type": false,
-      "fix/mobile-browser-check-selectors": false,
-      "fix/vercel-deployment-config": false,
-      "fix/profile-stats-browser-selector": false,
-      "fix/smoke-check-vercel-cdn-cache": false
-    }
+    "deploymentEnabled": false
   }
 }
-
