@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
+import {mkdir,writeFile} from 'node:fs/promises';
 import {parseSubstat} from '../../src/lib/scanner/stat-validation.ts';
 
 const xml=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;');
@@ -128,5 +129,14 @@ export async function verifyScanner(browser,stage){
     assert.deepEqual(external,[]);
     assert.deepEqual(errors,[]);
     console.log('PASS: compiled Flutter import route, real local OCR, 35 locked fields, UID, editable IGN, ten crops, isolated identity preview, missing fifth slot rejection, no external requests, worker initialization failure recovery, large PNG compression and branded startup dismissal');
+  }catch(cause){
+    await mkdir('flutter-stage-diagnostics',{recursive:true});
+    try{await page.screenshot({path:'flutter-stage-diagnostics/scanner-failure.png'});}catch{}
+    try{
+      const diagnosticFrame=page.frameLocator('iframe[title="Tacet build scanner"]');
+      const snapshot=await diagnosticFrame.locator('main').evaluate(node=>({text:node.innerText,uid:node.querySelector('#uid')?.value,fields:Array.from(node.querySelectorAll('#slots input'),i=>({id:i.id,value:i.value})),status:node.querySelector('#status')?.textContent}),undefined,{timeout:5000});
+      await writeFile('flutter-stage-diagnostics/scanner-state.json',JSON.stringify({snapshot,ocr,external,errors},null,2));
+    }catch{}
+    throw cause;
   }finally{await page.close();}
 }

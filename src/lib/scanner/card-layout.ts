@@ -34,5 +34,8 @@ export function playerTextWidth(rgba:Uint8ClampedArray,width:number,height:numbe
 // Tighten to the measured gold digit run, rather than a fixed UID length.
 // This removes adjacent character art without changing any recognized digits.
 export function uidTextWidth(rgba:Uint8ClampedArray,width:number,height:number):number{
- return headerTextWidth(rgba,width,height,64,8,5);
+ // JPEG chroma subsampling can leave only one or two gold columns per digit.
+ // Bridge a digit-width gap (up to 13 empty columns at 1920x1080),
+ // while still stopping before artwork separated by 14 or more columns.
+ return headerTextWidth(rgba,width,height,64,14,5);
 }

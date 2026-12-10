@@ -34,3 +34,17 @@ test('UID text bounds follow the whole digit run and exclude separated artwork',
  }
  assert.equal(uidTextWidth(new Uint8ClampedArray(160*20*4),160,20),160);
 });
+
+test('UID bounds retain sparse digit strokes after JPEG compression without merging separated artwork',async()=>{
+ const {uidTextWidth}=await import('./card-layout.ts');
+ const pixels=new Uint8ClampedArray(160*20*4);
+ // A local Chromium JPEG probe of the large-card header left narrow gold
+ // strokes roughly 11 columns apart, although luminance still held all digits.
+ for(const x of [8,19,20,30,40,41,51,52,62,74,84,85,87,96,97]){
+  const i=(8*160+x)*4;pixels[i]=190;pixels[i+1]=170;pixels[i+2]=80;pixels[i+3]=255;
+ }
+ for(let x=116;x<151;x++){
+  const i=(8*160+x)*4;pixels[i]=190;pixels[i+1]=170;pixels[i+2]=80;pixels[i+3]=255;
+ }
+ assert.equal(uidTextWidth(pixels,160,20),102);
+});
