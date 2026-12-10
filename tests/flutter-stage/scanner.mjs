@@ -6,13 +6,27 @@ const xml=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;');
 const label=(x,y,size,value,fill='#ffffff')=>'<text x="'+x+'" y="'+y+'" font-family="DejaVu Sans" font-size="'+size+'" fill="'+fill+'">'+xml(value)+'</text>';
 const costs=['4','3','1','1','1'];
 const stats=['ATK 40','DEF 60','HP 320','Crit. Rate 6.3%','Crit. DMG 15%'];
-async function card(slots){
+export async function card(slots){
   const header=label(70,63,39,'Hiyuki LV.90')+label(17,106,19,'Player ID: QA Player','#e9d2a1')+label(17,131,17,'UID:','#e9d2a1')+label(58,129,17,'833333333','#e9d2a1');
   const fields=Array.from({length:slots},(_,i)=>{
     const x=i*374;
     return label(338+x,693,20,costs[i])+label(218+x,742,20,'ATK')+[902,940,972,1006,1041].map((y,j)=>label(68+x,y,20,stats[j])).join('');
   }).join('');
   return sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><rect width="1920" height="1080" fill="#191021"/>'+header+fields+'</svg>')).png().toBuffer();
+}
+// Exercise the original >1 MB compression path without changing OCR regions.
+export async function largeCard(){
+  const width=1920,height=420;
+  const noise=Buffer.alloc(width*height*3);
+  let seed=123456789;
+  for(let i=0;i<noise.length;i++){
+    seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;
+    noise[i]=seed&255;
+  }
+  const overlay=await sharp(noise,{raw:{width,height,channels:3}}).png().toBuffer();
+  const result=await sharp(await card(5)).composite([{input:overlay,left:0,top:200}]).png().toBuffer();
+  assert.ok(result.length>1000000&&result.length<10*1024*1024);
+  return result;
 }
 export async function verifyScanner(browser,stage){
   const page=await browser.newPage({viewport:{width:390,height:844},locale:'en-US',serviceWorkers:'block'});
@@ -36,7 +50,30 @@ export async function verifyScanner(browser,stage){
     await setFile(wrong);
     await frame.locator('#error').waitFor({state:'visible',timeout:30000});
     assert.match(await frame.locator('#error').textContent(),/1920/);
+    // A language-load rejection used to leave the initialization promise pending.
+    const failLanguage=route=>route.fulfill({status:404,contentType:'text/plain',body:'QA intentional local language failure'});
+    await page.route('**/ocr/lang/eng.traineddata.gz',failLanguage);
     await setFile(await card(5));
+    await frame.locator('#error').waitFor({state:'visible',timeout:90000});
+    assert.match(await frame.locator('#error').textContent(),/OCR|timed out/);
+    assert.equal(await frame.locator('#retry').isEnabled(),true);
+    assert.equal(await frame.locator('#reset').isEnabled(),true);
+    await page.unroute('**/ocr/lang/eng.traineddata.gz',failLanguage);
+    let releaseWorker;
+    const holdWorker=new Promise(resolve=>{releaseWorker=resolve;});
+    const stallWorker=async route=>{await holdWorker;await route.abort().catch(()=>{});};
+    await page.route('**/ocr/worker.min.js',stallWorker);
+    try{
+      await frame.locator('#retry').click();
+      await frame.locator('#cancel').click();
+      await frame.locator('#error').waitFor({state:'visible',timeout:15000});
+      assert.match(await frame.locator('#error').textContent(),/cancelled/);
+      assert.equal(await frame.locator('#retry').isEnabled(),true);
+    }finally{
+      releaseWorker();
+      await page.unroute('**/ocr/worker.min.js',stallWorker);
+    }
+    await frame.locator('#retry').click();
     await frame.locator('#summary').waitFor({state:'visible',timeout:240000});
     assert.equal(await frame.locator('#summary').textContent(),'5 Echo slots processed');
     assert.match(await frame.locator('#identity').textContent(),/Hiyuki/);
@@ -76,6 +113,12 @@ export async function verifyScanner(browser,stage){
     assert.ok(body.report.some(r=>!r.echo||!r.set),'blank synthetic portraits must not all be accepted');
     await page.screenshot({path:'flutter-stage-screenshots/scanner-mobile.png'});
     await frame.locator('#reset').click();
+    await setFile(await largeCard());
+    await frame.locator('#summary').waitFor({state:'visible',timeout:300000});
+    assert.equal(await frame.locator('#uid').inputValue(),'833333333');
+    assert.equal(await frame.locator('#slots input').count(),35);
+    assert.equal(await frame.locator('#slots img').count(),10);
+    await frame.locator('#reset').click();
     await setFile(await card(4));
     await frame.locator('#summary').waitFor({state:'visible',timeout:240000});
     assert.match(await frame.locator('#slots article').last().locator('h3').textContent(),/No equipped Echo detected/);
@@ -84,6 +127,6 @@ export async function verifyScanner(browser,stage){
     await page.screenshot({path:'flutter-stage-screenshots/scanner-incomplete.png'});
     assert.deepEqual(external,[]);
     assert.deepEqual(errors,[]);
-    console.log('PASS: compiled Flutter import route, real local OCR, 35 locked fields, UID, editable IGN, ten crops, isolated identity preview, missing fifth slot rejection, no external requests and branded startup dismissal');
+    console.log('PASS: compiled Flutter import route, real local OCR, 35 locked fields, UID, editable IGN, ten crops, isolated identity preview, missing fifth slot rejection, no external requests, worker initialization failure recovery, large PNG compression and branded startup dismissal');
   }finally{await page.close();}
 }

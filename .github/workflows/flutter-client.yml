@@ -7,6 +7,7 @@ on:
       - 'flutter_app/**'
       - 'scripts/bootstrap-flutter-platforms.sh'
       - 'scripts/prepare-flutter-scanner.mjs'
+      - 'scripts/verify-android-scanner.sh'
       - 'scripts/prepare-ocr.mjs'
       - 'scripts/flutter-stage*.mjs'
       - 'tests/flutter-stage/**'
@@ -114,6 +115,19 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           flutter build apk --debug
+      - name: Verify installed Android APK in actual WebView
+        if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[apk]')) || (github.event_name == 'workflow_dispatch' && inputs.build_apk)
+        timeout-minutes: 25
+        run: |
+          bash scripts/verify-android-scanner.sh
+      - name: Upload Android scanner diagnostics
+        if: always() && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[apk]')) || (github.event_name == 'workflow_dispatch' && inputs.build_apk))
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-scanner-diagnostics
+          path: flutter-stage-diagnostics/android-*
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload milestone APK
         if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[apk]')) || (github.event_name == 'workflow_dispatch' && inputs.build_apk)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

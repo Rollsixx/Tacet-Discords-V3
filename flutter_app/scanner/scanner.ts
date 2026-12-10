@@ -3,6 +3,7 @@ import {prepareVerificationImage} from '../../src/lib/scanner/verification-image
 import {extractEchoVisuals} from '../../src/lib/scanner/portrait-regions';
 import {validateEchoSlot} from '../../src/lib/scanner/stat-validation';
 import {featuredResonators} from '../../src/lib/resonators';
+import {ScanRuntime} from './runtime';
 type Crop={slot:number;cost:number;portrait:string;sonata:string};
 type Bridge={preview(body:string):string;connected():boolean};
 type Candidate={key:string;name:string;difference:number};
@@ -33,12 +34,14 @@ const native=(window as Window & {TacetNativeScanner?:Bridge}).TacetNativeScanne
 const el=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 const file=el<HTMLInputElement>('file'),source=el<HTMLImageElement>('source'),results=el('results'),progress=el<HTMLProgressElement>('progress'),retry=el<HTMLButtonElement>('retry'),reset=el<HTMLButtonElement>('reset'),preview=el<HTMLButtonElement>('preview');
 let selected:File|null=null,objectUrl='',busy=false,recognition:RecognitionResult|null=null,crops:Crop[]=[];
+let active:ScanRuntime|null=null;
+const cancelScan=el<HTMLButtonElement>('cancel');
 const allowed=new Set(['image/png','image/jpeg','image/webp']);
 function text(tag:string,value:string,cls?:string){const node=document.createElement(tag);node.textContent=value;if(cls)node.className=cls;return node;}
 function status(value:string){el('status').textContent=value;}
 function error(value:string){el('error').textContent=value;el('error').hidden=!value;}
 function revoke(){if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl='';source.removeAttribute('src');source.hidden=true;}
-function controls(){file.disabled=busy;retry.disabled=busy||!selected;reset.disabled=busy||!selected;preview.disabled=busy||!recognition||crops.length!==5||recognition.slots.some(s=>validateEchoSlot(s).length>0)||!!native&&!native.connected();}
+function controls(){cancelScan.disabled=active===null;file.disabled=busy;retry.disabled=busy||!selected;reset.disabled=busy||!selected;preview.disabled=busy||!recognition||crops.length!==5||recognition.slots.some(s=>validateEchoSlot(s).length>0)||!!native&&!native.connected();}
 function clear(){selected=null;recognition=null;crops=[];revoke();results.hidden=true;el('slots').replaceChildren();el('identities').replaceChildren();el<HTMLInputElement>('ign').value='';el<HTMLInputElement>('uid').value='';error('');status('Choose a screenshot to begin.');file.value='';controls();}
 function field(label:string,value:RecognizedField){const box=document.createElement('div');const id='stat-'+label.replace(/\s+/g,'-');const l=text('label',label) as HTMLLabelElement;l.htmlFor=id;const input=document.createElement('input');input.id=id;input.value=value.value;input.readOnly=true;box.append(l,input);if(value.raw!==value.value||value.autoRecovered)box.append(text('p','OCR: '+(value.raw||'Unreadable')+' → '+value.value,'raw'));return box;}
 function show(r:RecognitionResult){
@@ -67,20 +70,35 @@ function show(r:RecognitionResult){
 async function scan(){
   if(busy||!selected)return;
   busy=true;recognition=null;crops=[];results.hidden=true;error('');progress.hidden=false;progress.value=0;controls();
-  status('Preparing screenshot…');
+  const runtime=new ScanRuntime(status,!!native);active=runtime;controls();
   try{
-    const evidence=await prepareVerificationImage(selected);
-    const r=await recognizeBuildCard(evidence,p=>{progress.max=p.total;progress.value=Math.min(p.completed,p.total);status(p.label);});
-    const bitmap=await createImageBitmap(evidence);
-    try{crops=extractEchoVisuals(bitmap,bitmap.width,bitmap.height).map((v,i)=>({slot:i+1,cost:Number(r.slots[i].cost.value),portrait:v.portrait.toDataURL('image/png'),sonata:v.sonata.toDataURL('image/png')}));}finally{bitmap.close();}
+    runtime.update('Reading selected file…');
+    // Materialize the picker-backed File before OCR. The exact bytes, MIME
+    // type, name and last-modified time are preserved; no extra conversion.
+    const original=selected;
+    const bytes=await runtime.wait(original.arrayBuffer());
+    runtime.check();
+    if(bytes.byteLength!==original.size)throw Error('Screenshot could not be read completely.');
+    selected=new File([bytes],original.name,{type:original.type,lastModified:original.lastModified});
+    revoke();objectUrl=URL.createObjectURL(selected);source.src=objectUrl;source.hidden=false;
+    runtime.update('Preparing screenshot evidence…');
+    const evidence=await runtime.wait(prepareVerificationImage(selected));
+    runtime.check();
+    const r=await runtime.wait(recognizeBuildCard(evidence,p=>{
+      if(runtime.signal.aborted)return;
+      progress.max=p.total;progress.value=Math.min(p.completed,p.total);runtime.update(p.label);
+    },{createWorker:runtime.create,onStage:label=>runtime.update(label)}));
+    runtime.check();runtime.update('Extracting Echo and Sonata crops…');
+    const bitmap=await runtime.wait(createImageBitmap(evidence));
+    try{runtime.check();crops=extractEchoVisuals(bitmap,bitmap.width,bitmap.height).map((v,i)=>({slot:i+1,cost:Number(r.slots[i].cost.value),portrait:v.portrait.toDataURL('image/png'),sonata:v.sonata.toDataURL('image/png')}));}finally{bitmap.close();}
     recognition=r;show(r);progress.value=progress.max;status('Scan complete. Review the source values.');
   }catch(cause){error(cause instanceof Error?cause.message:'Screenshot scan failed. Retry or select another card.');status('Scan failed.');}
-  finally{busy=false;progress.hidden=true;controls();}
+  finally{runtime.dispose();active=null;busy=false;progress.hidden=true;controls();}
 }
 function choose(candidate?:File){
   if(!candidate||busy)return;
   if(!allowed.has(candidate.type)||candidate.size===0||candidate.size>10*1024*1024){error('Choose a PNG, JPEG or WebP screenshot, up to 10 MiB.');file.value='';return;}
-  revoke();selected=candidate;objectUrl=URL.createObjectURL(candidate);source.src=objectUrl;source.hidden=false;void scan();
+  revoke();selected=candidate;void scan();
 }
 async function checkIdentities(){
   if(preview.disabled||busy)return;
@@ -106,4 +124,5 @@ async function checkIdentities(){
 file.addEventListener('change',()=>choose(file.files?.[0]));retry.addEventListener('click',()=>void scan());reset.addEventListener('click',clear);preview.addEventListener('click',()=>void checkIdentities());
 document.addEventListener('paste',e=>{const item=Array.from(e.clipboardData?.items??[]).find(i=>allowed.has(i.type));const f=item?.getAsFile();if(f&&!busy){e.preventDefault();choose(f);}});
 document.addEventListener('dragover',e=>e.preventDefault());document.addEventListener('drop',e=>{e.preventDefault();choose(e.dataTransfer?.files[0]);});
-window.addEventListener('pagehide',revoke);controls();
+cancelScan.addEventListener('click',()=>active?.cancel());
+window.addEventListener('pagehide',()=>{active?.cancel();revoke();});controls();

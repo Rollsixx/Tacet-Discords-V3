@@ -170,14 +170,17 @@ async function decodeImage(file: File): Promise<HTMLCanvasElement> {
 export async function recognizeBuildCard(
   file: File,
   onProgress?: (progress: RecognitionProgress) => void,
+  runtime?: {createWorker?: typeof createWorker; onStage?: (label: string) => void},
 ): Promise<RecognitionResult> {
+  runtime?.onStage?.('Decoding screenshot for OCR');
   const image = await decodeImage(file);
   const total = SLOT_COUNT * 7 + 3;
   let identity: CardIdentity | undefined;
   const slots: RecognizedSlot[] = [];
   let completed = 0;
 
-  const worker = await createWorker("eng", 1, {
+  runtime?.onStage?.("Starting OCR engine");
+  const worker = await (runtime?.createWorker ?? createWorker)("eng", 1, {
     workerPath: "/ocr/worker.min.js",
     corePath: "/ocr/core",
     langPath: "/ocr/lang",
@@ -185,6 +188,7 @@ export async function recognizeBuildCard(
   });
 
   try {
+    runtime?.onStage?.('Reading screenshot text');
     await worker.setParameters({
       tessedit_pageseg_mode: PSM.SINGLE_LINE,
       tessedit_char_whitelist:

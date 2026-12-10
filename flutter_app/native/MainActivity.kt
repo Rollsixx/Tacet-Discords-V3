@@ -1,6 +1,7 @@
 package com.rollsixx.tacet_discords_dev
 
 import android.app.Activity
+import android.content.pm.ApplicationInfo
 import android.content.Intent
 import android.content.res.AssetManager
 import android.net.Uri
@@ -38,6 +39,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true)
         flutterEngine.platformViewsController.registry.registerViewFactory(
             "tacet/scanner", object : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
                 override fun create(context: android.content.Context, viewId: Int, args: Any?): PlatformView {
@@ -147,9 +149,14 @@ private class ScannerAssets(private val assets: AssetManager) {
                             path.endsWith(".wasm") -> "application/wasm"
                             else -> "application/octet-stream"
                         }
+                        // Packaged assets are bounded at build time. Explicit HTTP
+                        // length avoids ambiguous end-of-stream behavior in WebView.
+                        val bytes = body.readBytes()
+                        check(bytes.size <= 32 * 1024 * 1024)
                         output.write(("HTTP/1.1 200 OK\r\nContent-Type: " + mime +
+                            "\r\nContent-Length: " + bytes.size +
                             "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n").toByteArray())
-                        if (method == "GET") body.copyTo(output)
+                        if (method == "GET") output.write(bytes)
                     }
                 }
                 output.flush()
@@ -259,6 +266,9 @@ private class ScannerView(private val activity: MainActivity, configured: String
             override fun shouldOverrideUrlLoading(view: WebView?, url: String): Boolean = url != page
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest): WebResourceResponse? {
                 val url = request.url
+                // Inline image and embedded WASM data are local, not network requests.
+                // Android invokes interception for data: URLs as well as HTTP.
+                if (url.scheme == "data") return null
                 if (url.scheme == "http" && url.host == "127.0.0.1" && url.port == URI(server.origin).port) return null
                 return WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
             }

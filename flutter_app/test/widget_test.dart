@@ -13,6 +13,18 @@ void setViewport(WidgetTester tester, Size size) {
 }
 
 void main() {
+  testWidgets('Android launch branding is visible then releases the application', (tester) async {
+    setViewport(tester, const Size(390, 844));
+    await tester.pumpWidget(const TacetDiscordsApp(initialLocation: '/', showStartupBranding: true));
+    expect(find.byKey(const ValueKey('startup-branding')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.byKey(const ValueKey('startup-branding')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('startup-branding')), findsNothing);
+    expect(find.byKey(const ValueKey('home-search')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   test('unconfigured Android remains disconnected', () {
     expect(BuildEnvironment.resolve(web: false, page: Uri(), configured: ''), isNull);
   });
