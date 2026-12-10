@@ -54,6 +54,7 @@ export class ScanRuntime {
         ...options,
         cacheMethod:'none',
         corePath:'/ocr/core/tesseract-core-lstm.wasm.js',
+        langPath:new URL('/ocr/lang',window.location.origin).href,
         logger:m=>{
           if(!this.signal.aborted){
             const label=typeof m.status==='string'?m.status:'Initializing OCR';
@@ -61,7 +62,10 @@ export class ScanRuntime {
             this.update('OCR: '+label+percent);
           }
         },
-        errorHandler:()=>this.cancel(this.stage+' failed. The OCR engine could not load or process the image. Retry the scan.'),
+        errorHandler:cause=>{
+          console.error('TACET_OCR_ENGINE_ERROR:',String(cause).slice(0,500));
+          this.cancel(this.stage+' failed. The OCR engine could not load or process the image. Retry the scan.');
+        },
       },config);
     }finally{window.Worker=Original;}
     return this.wait(pending);

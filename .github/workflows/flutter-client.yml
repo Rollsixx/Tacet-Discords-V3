@@ -7,6 +7,7 @@ on:
       - 'flutter_app/**'
       - 'scripts/bootstrap-flutter-platforms.sh'
       - 'scripts/prepare-flutter-scanner.mjs'
+      - 'scripts/android-ocr-worker.mjs'
       - 'scripts/verify-android-scanner.sh'
       - 'scripts/prepare-ocr.mjs'
       - 'scripts/flutter-stage*.mjs'
@@ -67,6 +68,7 @@ jobs:
           node scripts/flutter-stage.mjs --check
           npm ci
           npm run build
+          node --test tests/flutter-stage/android-ocr-worker.test.mjs
           node scripts/prepare-flutter-scanner.mjs
           npx playwright install --with-deps chromium
       - name: Verify standalone OCR and actual isolated APIs

@@ -84,7 +84,11 @@ try{
     ws.addEventListener('error',()=>{clearTimeout(timer);reject(Error('WebView DevTools connection failed'));},{once:true});
   });
   ws.addEventListener('message',event=>{
-    const m=JSON.parse(String(event.data));const p=pending.get(m.id);if(!p)return;
+    const m=JSON.parse(String(event.data));
+    if(m.method==='Runtime.consoleAPICalled'&&m.params.args?.some(a=>String(a.value??'').includes('TACET_OCR_ENGINE_ERROR:'))){
+      console.log('Android OCR engine detail:',m.params.args.map(a=>String(a.value??a.description??'')).join(' ').slice(0,700));
+    }
+    const p=pending.get(m.id);if(!p)return;
     pending.delete(m.id);clearTimeout(p.timer);
     if(m.error)p.reject(Error(m.error.message));else p.resolve(m.result);
   });

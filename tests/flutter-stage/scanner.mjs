@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {parseSubstat} from '../../src/lib/scanner/stat-validation.ts';
 
 const xml=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;');
@@ -51,14 +51,20 @@ export async function verifyScanner(browser,stage){
     await frame.locator('#error').waitFor({state:'visible',timeout:30000});
     assert.match(await frame.locator('#error').textContent(),/1920/);
     // A language-load rejection used to leave the initialization promise pending.
-    const failLanguage=route=>route.fulfill({status:404,contentType:'text/plain',body:'QA intentional local language failure'});
-    await page.route('**/ocr/lang/eng.traineddata.gz',failLanguage);
+    const packedWorker=await readFile('flutter_app/android/app/src/main/assets/tacet-scanner/ocr/worker.min.js','utf8');
+    const model=await readFile('public/ocr/lang/eng.traineddata.gz');
+    const embedded=packedWorker.match(/const encoded = '([A-Za-z0-9+/=]+)';/);
+    assert.ok(embedded,'packaged English model exists');
+    assert.deepEqual(Buffer.from(embedded[1],'base64'),model,'embedded model bytes unchanged');
+    const broken=packedWorker.replace(embedded[0],"const encoded = '';");
+    const failLanguage=route=>route.fulfill({status:200,contentType:'application/javascript',body:broken});
+    await page.route('**/ocr/worker.min.js',failLanguage);
     await setFile(await card(5));
     await frame.locator('#error').waitFor({state:'visible',timeout:90000});
     assert.match(await frame.locator('#error').textContent(),/OCR|timed out/);
     assert.equal(await frame.locator('#retry').isEnabled(),true);
     assert.equal(await frame.locator('#reset').isEnabled(),true);
-    await page.unroute('**/ocr/lang/eng.traineddata.gz',failLanguage);
+    await page.unroute('**/ocr/worker.min.js',failLanguage);
     let releaseWorker;
     const holdWorker=new Promise(resolve=>{releaseWorker=resolve;});
     const stallWorker=async route=>{await holdWorker;await route.abort().catch(()=>{});};
@@ -125,6 +131,7 @@ export async function verifyScanner(browser,stage){
     assert.equal(await frame.locator('#preview').isEnabled(),false);
     assert.equal(await frame.locator('#slots input').count(),35);
     await page.screenshot({path:'flutter-stage-screenshots/scanner-incomplete.png'});
+    assert.ok(!ocr.some(([url])=>url.includes('/ocr/lang/eng.traineddata.gz')),'embedded model must not require separate HTTP fetch');
     assert.deepEqual(external,[]);
     assert.deepEqual(errors,[]);
     console.log('PASS: standalone Android scanner package in Chromium, real local OCR, 35 locked fields, UID, editable IGN, ten crops, isolated identity preview, missing fifth slot rejection, no external requests, worker initialization failure recovery, large PNG compression');
