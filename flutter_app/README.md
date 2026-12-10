@@ -1,4 +1,4 @@
-# Tacet Discords Flutter — Phase 08
+# Tacet Discords Flutter — Phase 09
 
 Shared Flutter Web and Android frontend. Source design baseline: original Next.js production commit 23348697c8e8c7eee5e57929647ced50a5dddb13. The existing website and API are unchanged. See docs/FLUTTER_DESIGN_SYSTEM.md for tokens, routes, design decisions and acceptance criteria; docs/FLUTTER_STAGE.md for isolated backend setup.
 
@@ -9,3 +9,5 @@ CI on development/flutter runs analysis, widget tests, self-contained web build 
 Local setup: bash scripts/bootstrap-flutter-platforms.sh; cd flutter_app; flutter pub get; flutter analyze; flutter test; flutter build web --release --no-web-resources-cdn --pwa-strategy=none. Run the isolated staging gateway as documented rather than opening index.html from file://.
 
 Phase 03 establishes the visual shell and routes, not functional rankings, scanner, tournament data or moderation. Placeholder pages explicitly identify their future phase; no fake scores or data. Existing user data and production release gates remain protected. Pin direct dependencies; transitive dependency lockfile should be retained after CI resolution in a subsequent maintenance commit. Debug signing across runners is not yet durable.
+
+Phase 09 scanner assets are built by `node scripts/prepare-flutter-scanner.mjs` from the repository root after npm ci, platform bootstrap and flutter build web. See docs/FLUTTER_SCANNER.md. The development Android APK supports local OCR; identity preview requires a configured isolated backend.

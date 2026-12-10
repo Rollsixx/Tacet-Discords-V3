@@ -6,6 +6,8 @@ on:
     paths:
       - 'flutter_app/**'
       - 'scripts/bootstrap-flutter-platforms.sh'
+      - 'scripts/prepare-flutter-scanner.mjs'
+      - 'scripts/prepare-ocr.mjs'
       - 'scripts/flutter-stage*.mjs'
       - 'tests/flutter-stage/**'
       - 'src/**'
@@ -67,6 +69,7 @@ jobs:
           node scripts/flutter-stage.mjs --check
           npm ci
           npm run build
+          node scripts/prepare-flutter-scanner.mjs
           npx playwright install --with-deps chromium
       - name: Verify Flutter Web and actual isolated APIs
         run: node tests/flutter-stage/smoke.mjs

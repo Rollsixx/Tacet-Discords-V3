@@ -13,6 +13,7 @@ import {moderate,scoringReadiness} from '../../src/lib/server/store.ts';
 import {eligibleMedalCharacters} from '../../src/lib/server/medal-eligibility.ts';
 import {HOME_FEATURED_ROTATION_MS} from '../../src/lib/server/home-featured.mjs';
 import {checkSafety,localHost,startFlutterStage} from '../../scripts/flutter-stage.mjs';
+import {verifyScanner} from './scanner.mjs';
 
 const temp=await mkdtemp(join(tmpdir(),'tacet-guard-test-'));
 try{
@@ -331,4 +332,5 @@ try{
       console.log('PASS: Hall of Fame standalone '+layout+' overlay');
     }finally{await page.close();}
   }
+  await verifyScanner(browser,stage);
 }finally{await browser?.close();await stage.close();}

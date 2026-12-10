@@ -1,0 +1,1 @@
+window.addEventListener('flutter-first-frame',()=>document.getElementById('tacet-startup')?.remove(),{once:true});

@@ -14,14 +14,18 @@ if [[ ! -d "$APP/android" || ! -d "$APP/web" ]]; then
     fi
   done
 fi
-# Brand development-only runners, never alter a future custom runner's files.
+# Install Phase 09 source-controlled development branding and scanner host.
 python3 - "$APP" <<'PY'
 from pathlib import Path
 import sys
+import shutil
+import json
+import xml.etree.ElementTree as ET
 app = Path(sys.argv[1])
 manifest = app / 'android/app/src/main/AndroidManifest.xml'
 text = manifest.read_text()
 text = text.replace('android:label="tacet_discords_dev"', 'android:label="Tacet Discords Dev"')
+text = text.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@drawable/tacet_launcher"')
 manifest.write_text(text)
 # HTTP loopback/LAN is deliberately available only to debug development runners.
 debug = app / 'android/app/src/debug/AndroidManifest.xml'
@@ -31,5 +35,54 @@ if 'android:usesCleartextTraffic' not in text:
 debug.write_text(text)
 index = app / 'web/index.html'
 text = index.read_text().replace('<title>tacet_discords_dev</title>', '<title>Tacet Discords Dev</title>')
+# Install source-controlled native scanner host into the generated Android runner.
+main = app / 'android/app/src/main'
+activities = list(main.glob('kotlin/**/MainActivity.kt'))
+assert len(activities) == 1, 'Expected one generated Kotlin activity'
+shutil.copyfile(app / 'native/MainActivity.kt', activities[0])
+res = main / 'res'
+logo = app / 'assets/branding/tacet-logo.png'
+drawable = res / 'drawable-nodpi'
+drawable.mkdir(parents=True, exist_ok=True)
+shutil.copyfile(logo, drawable / 'tacet_logo.png')
+shutil.copyfile(logo, drawable / 'tacet_launcher.png')
+for folder in ['drawable','drawable-v21']:
+    dest = res / folder
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / 'launch_background.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="#090b0f"/>
+    <item android:width="120dp" android:height="120dp" android:gravity="center" android:drawable="@drawable/tacet_logo"/>
+</layer-list>
+''')
+for folder in ['values','values-night']:
+    source = res / folder / 'styles.xml'
+    styles = ET.parse(source)
+    for style in styles.getroot().findall('style'):
+        for item in style.findall('item'):
+            if item.attrib.get('name') == 'android:windowBackground':
+                item.text = '@drawable/launch_background' if style.attrib.get('name') == 'LaunchTheme' else '#090b0f'
+    styles.write(source, encoding='utf-8', xml_declaration=True)
+    launch = styles.getroot().find("style[@name='LaunchTheme']")
+    assert launch is not None
+    for name,value in [('android:windowSplashScreenBackground','#090b0f'),('android:windowSplashScreenAnimatedIcon','@drawable/tacet_launcher'),('android:windowSplashScreenIconBackgroundColor','#090b0f')]:
+        ET.SubElement(launch,'item',{'name':name}).text=value
+    target = res / (folder+'-v31')
+    target.mkdir(parents=True,exist_ok=True)
+    styles.write(target/'styles.xml', encoding='utf-8', xml_declaration=True)
+# Branded browser loading layer; remove on real first Flutter frame, no delay.
+web = app / 'web'
+shutil.copyfile(logo, web/'tacet-logo.png')
+shutil.copyfile(app/'scanner/startup.js', web/'tacet-startup.js')
+shutil.copyfile(app/'scanner/startup.css', web/'tacet-startup.css')
+if 'id="tacet-startup"' not in text:
+    text = text.replace('</head>', '<link rel="stylesheet" href="tacet-startup.css"><script src="tacet-startup.js"></script></head>')
+    text = text.replace('<body>', '<body><div id="tacet-startup" role="status"><img src="tacet-logo.png" alt=""><strong>TACET DISCORDS</strong><span>Initializing application</span></div>')
+    assert 'id="tacet-startup"' in text
 index.write_text(text)
+web_manifest = web/'manifest.json'
+if web_manifest.exists():
+    data = json.loads(web_manifest.read_text())
+    data.update({'name':'Tacet Discords Dev','short_name':'Tacet Discords','background_color':'#090b0f','theme_color':'#090b0f'})
+    web_manifest.write_text(json.dumps(data,indent=2)+'\n')
 PY

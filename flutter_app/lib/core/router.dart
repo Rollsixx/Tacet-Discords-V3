@@ -7,6 +7,7 @@ import '../features/profiles/profiles_page.dart';
 import '../features/leaderboards/leaderboards_page.dart';
 import '../features/hof/hof_page.dart';
 import '../features/hof/hof_overlay.dart';
+import '../features/scanner/scanner_page.dart';
 import 'destinations.dart';
 
 GoRouter createTacetRouter({String? initialLocation}) => GoRouter(
@@ -20,7 +21,8 @@ GoRouter createTacetRouter({String? initialLocation}) => GoRouter(
         GoRoute(path: '/profiles', pageBuilder: (context,state)=>_page(state,ProfilesPage(key:ValueKey(state.uri.toString()),uri:state.uri))),
         GoRoute(path: '/leaderboards', pageBuilder: (context,state)=>_page(state,LeaderboardsPage(uri:state.uri))),
         GoRoute(path: '/hall-of-fame', pageBuilder: (context,state)=>_page(state,HofPageView(key:ValueKey(state.uri.toString()),uri:state.uri))),
-        for (final entry in routeContent.entries.where((entry)=>entry.key!='/profiles'&&entry.key!='/leaderboards'&&entry.key!='/hall-of-fame'))
+        GoRoute(path: '/import', pageBuilder: (context,state)=>_page(state,const ScannerPage())),
+        for (final entry in routeContent.entries.where((entry)=>entry.key!='/profiles'&&entry.key!='/leaderboards'&&entry.key!='/hall-of-fame'&&entry.key!='/import'))
           GoRoute(path: entry.key, pageBuilder: (context, state) => _page(state,
             PlannedShellPage(content: entry.value, uri: state.uri))),
       ],

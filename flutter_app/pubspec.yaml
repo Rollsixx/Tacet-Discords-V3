@@ -1,7 +1,7 @@
 name: tacet_discords_dev
 description: Tacet Discords V3 isolated Flutter Web and Android client.
 publish_to: none
-version: 0.8.0-dev.1+8
+version: 0.9.0-dev.1+9
 environment:
   sdk: '>=3.13.0 <4.0.0'
 dependencies:
@@ -12,6 +12,7 @@ dependencies:
   http: 1.6.0
   go_router: 16.2.5
   url_launcher: 6.3.2
+  web: 1.1.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
