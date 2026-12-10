@@ -1,4 +1,4 @@
-name: Flutter client — web and milestone APK
+name: Flutter Android — verification and milestone APK
 
 on:
   push:
@@ -33,7 +33,7 @@ jobs:
   build:
     if: github.ref == 'refs/heads/development/flutter'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       FLUTTER_VERSION: '3.47.1'
       CI: 'true'
@@ -58,9 +58,6 @@ jobs:
           flutter pub get
           flutter analyze
           flutter test
-      - name: Build Flutter Web
-        working-directory: flutter_app
-        run: flutter build web --release --no-web-resources-cdn --pwa-strategy=none
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
@@ -72,7 +69,7 @@ jobs:
           npm run build
           node scripts/prepare-flutter-scanner.mjs
           npx playwright install --with-deps chromium
-      - name: Verify Flutter Web and actual isolated APIs
+      - name: Verify standalone OCR and actual isolated APIs
         run: node tests/flutter-stage/smoke.mjs
       - name: Upload browser failure diagnostics
         if: failure()
@@ -82,18 +79,11 @@ jobs:
           path: flutter-stage-diagnostics/
           if-no-files-found: ignore
           retention-days: 7
-      - name: Upload responsive shell screenshots
+      - name: Upload standalone scanner screenshots
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: flutter-stage-shell-screenshots
+          name: android-scanner-browser-regression
           path: flutter-stage-screenshots/
-          if-no-files-found: error
-          retention-days: 14
-      - name: Upload Web build (not deployed)
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tacet-discords-development-web
-          path: flutter_app/build/web/
           if-no-files-found: error
           retention-days: 14
       - name: Verify legacy backend before milestone APK
@@ -117,7 +107,7 @@ jobs:
           flutter build apk --debug
       - name: Verify installed Android APK in actual WebView
         if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[apk]')) || (github.event_name == 'workflow_dispatch' && inputs.build_apk)
-        timeout-minutes: 25
+        timeout-minutes: 35
         run: |
           bash scripts/verify-android-scanner.sh
       - name: Upload Android scanner diagnostics

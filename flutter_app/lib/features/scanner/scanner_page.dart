@@ -2,7 +2,7 @@
 import 'package:flutter/material.dart';
 import '../../core/data/app_data.dart';
 import '../../design/tacet_theme.dart';
-import 'scanner_surface_native.dart' if (dart.library.js_interop) 'scanner_surface_web.dart';
+import 'scanner_surface_native.dart';
 
 class ScannerPage extends StatelessWidget {
   const ScannerPage({super.key,this.surfaceBuilder});

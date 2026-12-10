@@ -10,7 +10,7 @@ export class ScanRuntime {
   private started=performance.now();
   private last=this.started;
   private stage='Reading selected file';
-  constructor(private readonly onStatus:(s:string)=>void,private readonly android:boolean){
+  constructor(private readonly onStatus:(s:string)=>void){
     this.watchdog=window.setInterval(()=>{
       const now=performance.now();
       if(now-this.started>300000||now-this.last>75000)
@@ -52,7 +52,8 @@ export class ScanRuntime {
     try{
       pending=createWorker(langs,oem,{
         ...options,
-        ...(this.android?{cacheMethod:'none' as const,corePath:'/ocr/core/tesseract-core-lstm.wasm.js'}:{}),
+        cacheMethod:'none',
+        corePath:'/ocr/core/tesseract-core-lstm.wasm.js',
         logger:m=>{
           if(!this.signal.aborted){
             const label=typeof m.status==='string'?m.status:'Initializing OCR';

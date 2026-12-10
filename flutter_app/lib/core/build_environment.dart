@@ -1,15 +1,13 @@
-import 'package:flutter/foundation.dart';
-
 /// Development endpoints are restricted to an explicit local/private IP and
 /// the staging gateway port. Public and production origins fail closed.
 abstract final class BuildEnvironment {
   static const name = 'Development';
-  static const milestone = 'Phase 09 — Native Build Scanner';
+  static const milestone = 'Phase 09.1 — Android Stabilization';
   static const gatewayPort = 3210;
   static const nativeOrigin = String.fromEnvironment('TACET_STAGE_ORIGIN');
 
   static Uri? get origin => resolve(
-        web: kIsWeb,
+        web: false,
         page: Uri.base,
         configured: nativeOrigin,
       );

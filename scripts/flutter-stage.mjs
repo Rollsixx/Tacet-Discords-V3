@@ -12,7 +12,7 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {setTimeout as delay} from 'node:timers/promises';
 const root=resolve(fileURLToPath(new URL('..',import.meta.url)));
-const webRoot=join(root,'flutter_app','build','web');
+const scannerRoot=join(root,'flutter_app','android','app','src','main','assets','tacet-scanner');
 const port=3210;
 const marker='isolated-local';
 const allowedEnv=['PATH','Path','HOME','USERPROFILE','SystemRoot','SYSTEMROOT','WINDIR','TEMP','TMP','TMPDIR','LANG','LC_ALL'];
@@ -61,7 +61,7 @@ export async function startFlutterStage({host='127.0.0.1',allowLan=false}={}){
   const guard=JSON.parse(await (await import('node:fs/promises')).readFile(join(root,'vercel.json'),'utf8'));
   assert.equal(guard.git?.deploymentEnabled,false,'Deployment guard required');
   assert.ok(existsSync(join(root,'.next','BUILD_ID')),'Run npm run build first');
-  assert.ok(existsSync(join(webRoot,'index.html')),'Build Flutter Web first');
+  assert.ok(existsSync(join(scannerRoot,'scanner-engine','index.html')),'Run Android bootstrap and node scripts/prepare-flutter-scanner.mjs first');
   const dir=await mkdtemp(join(tmpdir(),'tacet-flutter-stage-'));
   const token=randomBytes(32).toString('hex');
   const dbPath=join(dir,'stage.db');
@@ -131,14 +131,15 @@ export async function startFlutterStage({host='127.0.0.1',allowLan=false}={}){
           req.pipe(upstream);return;
         }
         if(req.method!=='GET'&&req.method!=='HEAD'){json(res,405,{error:'Read-only static files'});return;}
-        const path=resolve(webRoot,'.'+pathname);
-        if(path!==webRoot&&!path.startsWith(webRoot+sep)){json(res,403,{error:'Invalid file path'});return;}
-        let target=path===webRoot?join(webRoot,'index.html'):path;
-        let info=await stat(target).catch(()=>null);
-        if(!info?.isFile()){
-          if(extname(pathname)){json(res,404,{error:'File missing'});return;}
-          target=join(webRoot,'index.html');info=await stat(target);
+        // Serve the exact Android scanner bundle for isolated OCR tests only.
+        // No Flutter Web frontend, SPA fallback or arbitrary filesystem paths.
+        if(!/^\/(?:scanner-engine\/(?:index\.html|scanner\.js|scanner\.css)|ocr\/(?:worker\.min\.js|core\/[a-zA-Z0-9._-]+|lang\/eng\.traineddata\.gz))$/.test(pathname)||pathname.includes('..')){
+          json(res,404,{error:'Static route disabled'});return;
         }
+        const target=resolve(scannerRoot,'.'+pathname);
+        if(!target.startsWith(scannerRoot+sep)){json(res,403,{error:'Invalid file path'});return;}
+        const info=await stat(target).catch(()=>null);
+        if(!info?.isFile()){json(res,404,{error:'File missing'});return;}
         res.writeHead(200,{'Content-Type':mime[extname(target)]||'application/octet-stream','Content-Length':info.size,'Cache-Control':'no-store'});
         if(req.method==='HEAD'){res.end();return;}
         createReadStream(target).on('error',()=>res.destroy()).pipe(res);

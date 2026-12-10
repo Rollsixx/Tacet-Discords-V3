@@ -6,20 +6,15 @@ TEMP="$(mktemp -d)"
 trap 'rm -rf "$TEMP"' EXIT
 # Generate only missing platform runners using the pinned SDK; never overwrite
 # authored application files or existing native platform customizations.
-if [[ ! -d "$APP/android" || ! -d "$APP/web" ]]; then
-  flutter create --platforms=android,web --org com.rollsixx --project-name tacet_discords_dev --no-pub "$TEMP/tacet_discords_dev"
-  for platform in android web; do
-    if [[ ! -d "$APP/$platform" ]]; then
-      cp -a "$TEMP/tacet_discords_dev/$platform" "$APP/$platform"
-    fi
-  done
+if [[ ! -d "$APP/android" ]]; then
+  flutter create --platforms=android --org com.rollsixx --project-name tacet_discords_dev --no-pub "$TEMP/tacet_discords_dev"
+  cp -a "$TEMP/tacet_discords_dev/android" "$APP/android"
 fi
 # Install Phase 09 source-controlled development branding and scanner host.
 python3 - "$APP" <<'PY'
 from pathlib import Path
 import sys
 import shutil
-import json
 import xml.etree.ElementTree as ET
 app = Path(sys.argv[1])
 manifest = app / 'android/app/src/main/AndroidManifest.xml'
@@ -33,8 +28,6 @@ text = debug.read_text()
 if 'android:usesCleartextTraffic' not in text:
     text = text.replace('</manifest>', '    <application android:usesCleartextTraffic="true" />\n</manifest>')
 debug.write_text(text)
-index = app / 'web/index.html'
-text = index.read_text().replace('<title>tacet_discords_dev</title>', '<title>Tacet Discords Dev</title>')
 # Install source-controlled native scanner host into the generated Android runner.
 main = app / 'android/app/src/main'
 activities = list(main.glob('kotlin/**/MainActivity.kt'))
@@ -86,19 +79,4 @@ for folder in ['values-v31', 'values-night-v31']:
     assert theme.find("item[@name='android:windowSplashScreenBackground']").text == '@color/tacet_launch_background'
     assert theme.find("item[@name='android:windowSplashScreenAnimatedIcon']").text == '@drawable/tacet_launcher'
     assert theme.find("item[@name='android:windowSplashScreenIconBackgroundColor']").text == '@color/tacet_launch_background'
-# Branded browser loading layer; remove on real first Flutter frame, no delay.
-web = app / 'web'
-shutil.copyfile(logo, web/'tacet-logo.png')
-shutil.copyfile(app/'scanner/startup.js', web/'tacet-startup.js')
-shutil.copyfile(app/'scanner/startup.css', web/'tacet-startup.css')
-if 'id="tacet-startup"' not in text:
-    text = text.replace('</head>', '<link rel="stylesheet" href="tacet-startup.css"><script src="tacet-startup.js"></script></head>')
-    text = text.replace('<body>', '<body><div id="tacet-startup" role="status"><img src="tacet-logo.png" alt=""><strong>TACET DISCORDS</strong><span>Initializing application</span></div>')
-    assert 'id="tacet-startup"' in text
-index.write_text(text)
-web_manifest = web/'manifest.json'
-if web_manifest.exists():
-    data = json.loads(web_manifest.read_text())
-    data.update({'name':'Tacet Discords Dev','short_name':'Tacet Discords','background_color':'#090b0f','theme_color':'#090b0f'})
-    web_manifest.write_text(json.dumps(data,indent=2)+'\n')
 PY

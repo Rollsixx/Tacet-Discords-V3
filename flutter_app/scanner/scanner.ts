@@ -70,7 +70,7 @@ function show(r:RecognitionResult){
 async function scan(){
   if(busy||!selected)return;
   busy=true;recognition=null;crops=[];results.hidden=true;error('');progress.hidden=false;progress.value=0;controls();
-  const runtime=new ScanRuntime(status,!!native);active=runtime;controls();
+  const runtime=new ScanRuntime(status);active=runtime;controls();
   try{
     runtime.update('Reading selected file…');
     // Materialize the picker-backed File before OCR. The exact bytes, MIME

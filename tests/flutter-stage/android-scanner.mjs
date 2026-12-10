@@ -58,19 +58,30 @@ async function waitResult(){
 await mkdir('flutter-stage-diagnostics',{recursive:true});
 try{
   adb('shell','am','force-stop',pkg);
+  adb('logcat','-c');
+  adb('shell','am','start','-W','-n',pkg+'/.MainActivity');
+  // Confirm that the actual APK rendered and dismissed its branded Flutter frame.
+  await until(()=>{
+    const log=adb('logcat','-d','-s','flutter:I');
+    return log.includes('TACET_STARTUP_FRAME:visible')&&log.includes('TACET_STARTUP_FRAME:dismissed');
+  },'branded startup frames',30000);
+  await screenshot('flutter-stage-diagnostics/android-home-after-startup.png');
+  console.log('PASS: actual Android startup branding frame rendered and dismissed');
+  adb('shell','am','force-stop',pkg);
   adb('shell','am','start','-W','-n',pkg+'/.MainActivity','--es','route','/import');
   const pid=await until(()=>adb('shell','pidof',pkg).split(' ')[0],'Android process');
   port=adb('forward','tcp:0','localabstract:webview_devtools_remote_'+pid);
   assert.match(port,/^\d+$/);
   const target=await until(async()=>{
-    const list=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
+    const list=await (await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(5000)})).json();
     return list.find(t=>t.url.includes('/scanner-engine/index.html')&&t.webSocketDebuggerUrl);
   },'embedded scanner WebView');
   const endpoint=new URL(target.webSocketDebuggerUrl);endpoint.hostname='127.0.0.1';endpoint.port=port;
   ws=new WebSocket(endpoint);
   await new Promise((resolve,reject)=>{
-    ws.addEventListener('open',resolve,{once:true});
-    ws.addEventListener('error',reject,{once:true});
+    const timer=setTimeout(()=>reject(Error('WebView DevTools connection timed out')),15000);
+    ws.addEventListener('open',()=>{clearTimeout(timer);resolve();},{once:true});
+    ws.addEventListener('error',()=>{clearTimeout(timer);reject(Error('WebView DevTools connection failed'));},{once:true});
   });
   ws.addEventListener('message',event=>{
     const m=JSON.parse(String(event.data));const p=pending.get(m.id);if(!p)return;
@@ -112,6 +123,8 @@ try{
   try{await screenshot('flutter-stage-diagnostics/android-scanner-failure.png');}catch{}
   throw e;
 }finally{
+  for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('DevTools closed'));}
+  pending.clear();
   ws?.close();
   if(port)try{adb('forward','--remove','tcp:'+port);}catch{}
 }

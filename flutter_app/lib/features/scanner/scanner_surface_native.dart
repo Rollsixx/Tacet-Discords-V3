@@ -8,7 +8,7 @@ class ScannerSurface extends StatelessWidget{
   final Uri? origin;
   @override
   Widget build(BuildContext context){
-    if(defaultTargetPlatform!=TargetPlatform.android)return const Center(child:Text('The build scanner supports Android and Web.'));
+    if(defaultTargetPlatform!=TargetPlatform.android)return const Center(child:Text('The build scanner supports Android.'));
     return AndroidView(viewType:'tacet/scanner',creationParams:<String,Object?>{'origin':origin?.toString()??''},creationParamsCodec:const StandardMessageCodec(),layoutDirection:TextDirection.ltr);
   }
 }

@@ -29,8 +29,13 @@ class _TacetDiscordsAppState extends State<TacetDiscordsApp> {
     if (_branding) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        debugPrint('TACET_STARTUP_FRAME:visible');
         _brandingTimer = Timer(const Duration(milliseconds: 900), () {
-          if (mounted) setState(() => _branding = false);
+          if (!mounted) return;
+          setState(() => _branding = false);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && !_branding) debugPrint('TACET_STARTUP_FRAME:dismissed');
+          });
         });
       });
     }
